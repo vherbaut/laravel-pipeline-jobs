@@ -149,7 +149,7 @@ final class SyncParallelGroupRunner
                     $manifest->context,
                 );
 
-                $manifest->markStepCompleted($subStepClass);
+                $manifest->markStepCompleted($subStepClass, $subConfigs[$subIndex] ?? null);
 
                 // Each parallel sub-step fires PipelineStepCompleted
                 // with $stepIndex = the outer group index so listeners

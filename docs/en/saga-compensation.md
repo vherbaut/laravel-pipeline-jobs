@@ -127,6 +127,7 @@ When a compensation job itself throws:
 
 - **Sync pipelines.** A `Log::error('Pipeline compensation failed', [...])` line is emitted and the `Vherbaut\LaravelPipelineJobs\Events\CompensationFailed` event is dispatched. The per compensation exception is swallowed so the remaining compensations continue to run (best effort semantics).
 - **Queued pipelines.** The wrapper job lands in `failed_jobs` with Laravel's standard record. After the wrapper exhausts its tries (`$tries = 1`), the `failed()` hook emits a `Log::error('Pipeline compensation failed after retries', [...])` line and dispatches the same `CompensationFailed` event. The `Bus::chain` halts on the first failing compensation in queued mode (documented divergence with sync best effort).
+- **`fail()` and `release()`.** A compensation that calls `$this->fail()` is reported with the same log and event. `$this->release()` is reported as `UnsupportedQueueInteraction`. The remaining compensations run in both modes, and no `failed_jobs` record is written.
 
 The `CompensationFailed` event fires **unconditionally**, independently of any user opt in to pipeline events. It is designed for operational alerting.
 

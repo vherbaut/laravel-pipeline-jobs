@@ -20,7 +20,7 @@ Vous avez déjà écrit une chaîne de jobs pour traiter une commande, onboarder
 Ce package remplace ce bricolage par une API fluide :
 
 - Un objet **contexte typé** circule à travers toutes les étapes. Plus besoin de clés de cache pour transmettre un DTO entre trois jobs.
-- Une étape échoue ? Le pipeline exécute automatiquement la **compensation saga** que vous avez déclarée (remboursement, libération de stock, fermeture de ressource distante).
+- Une étape échoue ? Avec `FailStrategy::StopAndCompensate`, le pipeline exécute la **compensation saga** que vous avez déclarée (remboursement, libération de stock, fermeture de ressource distante).
 - Logs, métriques, alertes : un appel à `dispatchEvents()` expose trois événements Laravel, tous corrélés par un `pipelineId`.
 - Le **même code** tourne en synchrone dans vos tests Pest et en queue en production. Vous ajoutez ou retirez `shouldBeQueued()`, rien d'autre ne change.
 
@@ -45,7 +45,7 @@ Ce package remplace ce bricolage par une API fluide :
 | Ce dont vous avez vraiment besoin | Avec `Bus::chain()` seul | Avec Laravel Pipeline Jobs |
 |-----------------------------------|--------------------------|----------------------------|
 | Partager des données entre étapes | Sérialiser en cache ou en DB, récupérer dans chaque job, gérer les cache miss et les race conditions. | Un objet contexte typé circule à travers chaque étape, avec autocomplétion IDE et analyse statique. |
-| Rollback en cas d'échec | Écrire la logique d'annulation à la main dans chaque job. Inverser l'ordre, oublier une étape, laisser fuiter l'état. | `compensateWith(...)` exécute le chemin inverse automatiquement, avec trois politiques `FailStrategy`. |
+| Rollback en cas d'échec | Écrire la logique d'annulation à la main dans chaque job. Inverser l'ordre, oublier une étape, laisser fuiter l'état. | `compensateWith(...)` déclare le chemin inverse, `FailStrategy::StopAndCompensate` l'exécute. |
 | Observer les exécutions (logs, métriques, alertes) | Injecter du logging dans chaque job, ou écrire une classe listener par chaîne. | `dispatchEvents()`, trois événements Laravel, corrélés par `pipelineId`. |
 | Lancer le même flux en sync dans les tests et en queue en prod | Maintenir deux chemins de code, ou sauter le test. | Ajouter ou retirer `shouldBeQueued()`. Même pipeline. |
 | Brider le débit par tenant, par client, par ce que vous voulez | Disperser des throttles dans chaque job. Racy, incohérent. | `rateLimit($key, max, perSeconds)` et `maxConcurrent($key, limit)` gatent tout le pipeline avant le moindre step. |
@@ -73,13 +73,12 @@ Cache::put("order:{$order->id}:shipment", $shipment, 3600);
 ### Après
 
 ```php
-JobPipeline::make([
-    ValidateOrder::class,
-    ChargeCustomer::class,
-    ReserveInventory::class,
-    SendConfirmation::class,
-])
-    ->compensateWith([RefundCustomer::class, ReleaseInventory::class])
+JobPipeline::make()
+    ->step(ValidateOrder::class)
+    ->step(ChargeCustomer::class)->compensateWith(RefundCustomer::class)
+    ->step(ReserveInventory::class)->compensateWith(ReleaseInventory::class)
+    ->step(SendConfirmation::class)
+    ->onFailure(FailStrategy::StopAndCompensate)
     ->dispatchEvents()
     ->shouldBeQueued()
     ->send(new OrderContext(order: $order))

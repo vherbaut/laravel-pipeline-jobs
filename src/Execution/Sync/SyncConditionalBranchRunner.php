@@ -46,6 +46,8 @@ final class SyncConditionalBranchRunner
      * @param PipelineManifest $manifest The mutable execution state.
      * @param int $groupIndex The outer position of the branch group.
      * @param array<string, mixed> $branchShape The resolved branch shape at that position (`['type' => 'branch', 'name' => ?, 'selector' => SerializableClosure, 'branches' => [...]]`).
+     * @param array<string, mixed>|null $branchConditions The condition entry of the branch position.
+     * @param array<string, mixed>|null $branchConfigs The configuration entry of the branch position.
      * @param bool $advanceOuter Whether to advance the outer position after the selected branch completes; true by default, false when invoked as an inner entry of a nested group.
      * @return void
      *
@@ -55,6 +57,8 @@ final class SyncConditionalBranchRunner
         PipelineManifest $manifest,
         int $groupIndex,
         array $branchShape,
+        ?array $branchConditions,
+        ?array $branchConfigs,
         bool $advanceOuter = true,
     ): void {
         $nestedName = $branchShape['name'] ?? null;
@@ -102,9 +106,6 @@ final class SyncConditionalBranchRunner
         }
 
         $selectedValue = $branches[$selectedKey];
-
-        $branchConditions = $manifest->stepConditions[$groupIndex] ?? null;
-        $branchConfigs = $manifest->stepConfigs[$groupIndex] ?? null;
 
         /** @var array<string, array<string, mixed>|null> $allConditions */
         $allConditions = (is_array($branchConditions) && ($branchConditions['type'] ?? null) === 'branch')
@@ -216,7 +217,7 @@ final class SyncConditionalBranchRunner
                 $manifest->context,
             );
 
-            $manifest->markStepCompleted($selectedClass);
+            $manifest->markStepCompleted($selectedClass, $flatConfig);
 
             // Only the selected branch path's flat inner step fires
             // PipelineStepCompleted; non-selected branches never execute

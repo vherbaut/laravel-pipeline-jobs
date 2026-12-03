@@ -20,7 +20,7 @@ You have already written a chain of jobs to process an order, onboard a user, or
 This package replaces that patchwork with a fluent API:
 
 - A **typed context** object flows through every step. No more cache keys to pass a DTO between three jobs.
-- A step fails? The pipeline automatically runs the **saga compensation** you declared (refund, inventory release, remote resource cleanup).
+- A step fails? With `FailStrategy::StopAndCompensate`, the pipeline runs the **saga compensation** you declared (refund, inventory release, remote resource cleanup).
 - Logs, metrics, alerts: one call to `dispatchEvents()` exposes three Laravel events, all correlated by a `pipelineId`.
 - The **same code** runs synchronously in your Pest tests and queued in production. You add or remove `shouldBeQueued()`, nothing else changes.
 
@@ -45,7 +45,7 @@ This package replaces that patchwork with a fluent API:
 | What you actually need | Plain `Bus::chain()` | With Laravel Pipeline Jobs |
 |------------------------|----------------------|----------------------------|
 | Share data between steps | Serialize to cache or DB, retrieve in each job, defend against cache misses and race conditions. | One typed context object flows through every step, with IDE autocompletion and static analysis. |
-| Roll back on failure | Write ad hoc undo logic inside each job. Get the order wrong, miss a step, leak half written state. | `compensateWith(...)` runs the reverse path automatically, with three `FailStrategy` policies. |
+| Roll back on failure | Write ad hoc undo logic inside each job. Get the order wrong, miss a step, leak half written state. | `compensateWith(...)` declares the reverse path, `FailStrategy::StopAndCompensate` runs it. |
 | Observe runs (logs, metrics, alerts) | Inject logging into every job, or write a listener class per chain. | `dispatchEvents()`, three Laravel events, correlated by `pipelineId`. |
 | Run the same flow sync in tests and queued in prod | Maintain two code paths, or skip the test. | Add or remove `shouldBeQueued()`. Same pipeline. |
 | Cap throughput per tenant, per customer, per anything | Sprinkle throttles in each job. Racy, inconsistent. | `rateLimit($key, max, perSeconds)` and `maxConcurrent($key, limit)` gate the whole pipeline before any step runs. |
@@ -73,13 +73,12 @@ Cache::put("order:{$order->id}:shipment", $shipment, 3600);
 ### After
 
 ```php
-JobPipeline::make([
-    ValidateOrder::class,
-    ChargeCustomer::class,
-    ReserveInventory::class,
-    SendConfirmation::class,
-])
-    ->compensateWith([RefundCustomer::class, ReleaseInventory::class])
+JobPipeline::make()
+    ->step(ValidateOrder::class)
+    ->step(ChargeCustomer::class)->compensateWith(RefundCustomer::class)
+    ->step(ReserveInventory::class)->compensateWith(ReleaseInventory::class)
+    ->step(SendConfirmation::class)
+    ->onFailure(FailStrategy::StopAndCompensate)
     ->dispatchEvents()
     ->shouldBeQueued()
     ->send(new OrderContext(order: $order))

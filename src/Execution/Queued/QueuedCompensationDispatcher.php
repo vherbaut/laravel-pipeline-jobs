@@ -43,17 +43,9 @@ final class QueuedCompensationDispatcher
         }
 
         $chain = [];
-        $reversedCompleted = array_reverse($manifest->completedSteps);
 
-        foreach ($reversedCompleted as $completedStep) {
-            if (! isset($manifest->compensationMapping[$completedStep])) {
-                continue;
-            }
-
-            $chain[] = new CompensationStepJob(
-                $manifest->compensationMapping[$completedStep],
-                $manifest,
-            );
+        foreach ($manifest->pendingCompensations() as $compensationClass) {
+            $chain[] = new CompensationStepJob($compensationClass, $manifest);
         }
 
         if ($chain === []) {

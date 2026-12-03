@@ -69,7 +69,7 @@ class SyncProduct
     use InteractsWithPipeline;
 
     public function __construct(
-        public readonly int $productId,
+        public readonly ?int $productId = null,
     ) {}
 
     public function handle(ProductSyncService $sync): void
@@ -86,6 +86,8 @@ class SyncProduct
     }
 }
 ```
+
+Dans un pipeline, c'est le conteneur qui construit le job. Donnez une valeur par défaut à chaque paramètre du constructeur que le conteneur ne peut pas résoudre.
 
 ## Fonctionnement interne
 

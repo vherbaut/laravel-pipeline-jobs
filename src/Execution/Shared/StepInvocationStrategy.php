@@ -18,7 +18,7 @@ enum StepInvocationStrategy
      * `handle()` method is present and is NOT middleware-shape.
      *
      * Invoked via `app()->call([$job, 'handle'])`. This is the legacy
-     * contract used by every pre-Story-9.4 pipeline step.
+     * contract of steps predating the alternative step interfaces.
      */
     case Default;
 

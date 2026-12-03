@@ -16,6 +16,7 @@ use Vherbaut\LaravelPipelineJobs\Context\FailureContext;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Contracts\CompensableJob;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensationInvoker;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepQueueJob;
 
 /**
  * Internal queued wrapper that invokes a single compensation job on the queue.
@@ -38,7 +39,8 @@ use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensationInvoker;
  * (SyncExecutor::runCompensationChain) swallows per-compensation exceptions
  * and continues. Unification with the CompensationFailed events + logging
  * path (NFR6) is deferred; operators should not rely on best-effort
- * rollback in queued mode today.
+ * rollback in queued mode today. A compensation that calls fail() or release()
+ * is reported without halting the chain.
  *
  * @internal
  */
@@ -96,7 +98,26 @@ final class CompensationStepJob implements ShouldQueue
     public function handle(): void
     {
         $job = app()->make($this->compensationClass);
+        $queueJob = StepQueueJob::attachTo($job);
 
+        $this->invoke($job);
+
+        try {
+            $queueJob?->throwIfInterrupted($this->compensationClass);
+        } catch (Throwable $interruption) {
+            // Reported without throwing: a throw would halt the chain and skip the remaining compensations.
+            $this->failed($interruption);
+        }
+    }
+
+    /**
+     * Invoke the compensation through the CompensableJob-or-trait bridge.
+     *
+     * @param object $job The resolved compensation instance.
+     * @return void
+     */
+    private function invoke(object $job): void
+    {
         if ($job instanceof CompensableJob) {
             CompensationInvoker::invokeCompensate($job, $this->manifest->context, FailureContext::fromManifest($this->manifest));
 

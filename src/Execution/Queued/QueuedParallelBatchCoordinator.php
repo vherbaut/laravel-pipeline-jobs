@@ -18,6 +18,7 @@ use Vherbaut\LaravelPipelineJobs\Execution\CompensationStepJob;
 use Vherbaut\LaravelPipelineJobs\Execution\ParallelContextMerger;
 use Vherbaut\LaravelPipelineJobs\Execution\ParallelStepJob;
 use Vherbaut\LaravelPipelineJobs\Execution\PipelineStepJob;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineConcurrencyGate;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
 
 /**
@@ -254,13 +255,16 @@ final class QueuedParallelBatchCoordinator
 
         $manifest = $outerManifestSnapshot;
         $manifest->context = $mergedContext;
+        $parallelShape = $manifest->nestedCursor !== []
+            ? $manifest->stepConfigAt($manifest->nestedCursor)
+            : ($manifest->stepConfigs[$groupIndex] ?? null);
 
         // Drive markStepCompleted from the succeeded signal (works for both
         // context-less pipelines and contexts that legitimately come back
         // null) rather than from context presence alone.
         foreach ($subStepClasses as $subIndex => $subStepClass) {
             if (($succeededIndices[$subIndex] ?? false) === true) {
-                $manifest->markStepCompleted($subStepClass);
+                $manifest->markStepCompleted($subStepClass, self::resolveSubConfig($parallelShape, $subIndex));
 
                 // Each succeeded parallel sub-step fires PipelineStepCompleted
                 // at fan-in time. ParallelStepJob cannot dispatch from inside
@@ -350,7 +354,12 @@ final class QueuedParallelBatchCoordinator
             // PipelineCompleted fires once at the terminal failure exit
             // of a parallel batch under StopImmediately /
             // StopAndCompensate, AFTER onFailure + onComplete callbacks.
-            PipelineEventDispatcher::fireCompleted($manifest);
+            try {
+                PipelineEventDispatcher::fireCompleted($manifest);
+            } finally {
+                PipelineConcurrencyGate::release($manifest->concurrencyKey);
+                $manifest->concurrencyKey = null;
+            }
 
             return;
         }
@@ -367,19 +376,24 @@ final class QueuedParallelBatchCoordinator
             return;
         }
 
-        if ($manifest->onSuccessCallback !== null) {
-            ($manifest->onSuccessCallback->getClosure())($manifest->context);
-        }
+        try {
+            if ($manifest->onSuccessCallback !== null) {
+                ($manifest->onSuccessCallback->getClosure())($manifest->context);
+            }
 
-        if ($manifest->onCompleteCallback !== null) {
-            ($manifest->onCompleteCallback->getClosure())($manifest->context);
-        }
+            if ($manifest->onCompleteCallback !== null) {
+                ($manifest->onCompleteCallback->getClosure())($manifest->context);
+            }
 
-        // PipelineCompleted fires once when a parallel group is the last
-        // position in the pipeline and the fan-in reaches the terminal
-        // success tail (no more positions to dispatch after the
-        // group).
-        PipelineEventDispatcher::fireCompleted($manifest);
+            // PipelineCompleted fires once when a parallel group is the last
+            // position in the pipeline and the fan-in reaches the terminal
+            // success tail (no more positions to dispatch after the
+            // group).
+            PipelineEventDispatcher::fireCompleted($manifest);
+        } finally {
+            PipelineConcurrencyGate::release($manifest->concurrencyKey);
+            $manifest->concurrencyKey = null;
+        }
     }
 
     /**

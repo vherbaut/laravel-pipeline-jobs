@@ -143,7 +143,13 @@ final class SyncExecutor implements PipelineExecutor
                 }
 
                 if ($type === 'branch') {
-                    SyncConditionalBranchRunner::run($manifest, $stepIndex, $stepClass);
+                    SyncConditionalBranchRunner::run(
+                        $manifest,
+                        $stepIndex,
+                        $stepClass,
+                        $manifest->stepConditions[$stepIndex] ?? null,
+                        $manifest->stepConfigs[$stepIndex] ?? null,
+                    );
 
                     continue;
                 }
@@ -187,7 +193,7 @@ final class SyncExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                $manifest->markStepCompleted($stepClass);
+                $manifest->markStepCompleted($stepClass, $manifest->stepConfigs[$stepIndex] ?? null);
 
                 PipelineEventDispatcher::fireStepCompleted($manifest, $stepIndex, $stepClass);
 
