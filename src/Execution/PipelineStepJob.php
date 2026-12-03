@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Laravel\SerializableClosure\SerializableClosure;
@@ -91,6 +92,17 @@ final class PipelineStepJob implements ShouldQueue
      * @var int|null
      */
     public ?int $timeout = null;
+
+    /**
+     * Wrappers currently invoking their step in this process, keyed by pipeline id.
+     *
+     * failed() runs on a wrapper rebuilt from the original payload, so it needs
+     * this registry to reach the live manifest and to tell a step that was
+     * interrupted apart from a step whose outcome was already handled.
+     *
+     * @var array<string, array{job: self, stepClass: string, outerIndex: int}>
+     */
+    private static array $running = [];
 
     /**
      * Create a new pipeline step job.
@@ -199,6 +211,12 @@ final class PipelineStepJob implements ShouldQueue
                 return;
             }
 
+            self::$running[$this->manifest->pipelineId] = [
+                'job' => $this,
+                'stepClass' => $stepClass,
+                'outerIndex' => $outerIndex,
+            ];
+
             $job = app()->make($stepClass);
 
             if (property_exists($job, 'pipelineManifest')) {
@@ -223,152 +241,14 @@ final class PipelineStepJob implements ShouldQueue
                 $this->manifest->context,
             );
         } catch (Throwable $exception) {
-            // Collapse double-wrapping (deferred-work.md:25): when an inner
-            // step is itself a pipeline that threw StepExecutionFailed, unwrap
-            // to its underlying cause so the outer frame wraps ONCE.
-            $cause = $exception instanceof StepExecutionFailed
-                ? ($exception->getPrevious() ?? $exception)
-                : $exception;
+            unset(self::$running[$this->manifest->pipelineId]);
 
-            // Last-failure-wins: subsequent failures overwrite the recorded fields.
-            // For cursor-resolved failures, failedStepIndex records the
-            // outermost nested-group position so downstream diagnostics
-            // (including CompensationStepJob's manifest inspection) point at
-            // the failing group rather than at the inner index.
-            $this->manifest->failureException = $cause;
-            $this->manifest->failedStepClass = $stepClass;
-            $this->manifest->failedStepIndex = $outerIndex;
+            $this->handleStepFailure($stepClass, $outerIndex, $exception);
 
-            // PipelineStepFailed fires BEFORE onStepFailed per-step hooks
-            // (queued-mode symmetry with SyncExecutor).
-            // $stepClass is always a flat class-string here: the array-shape
-            // branches return earlier in handle(), so this catch only runs
-            // for a flat step. For nested inner steps the outer index uses
-            // cursor[0] stored in $outerIndex per resolveCurrentStepClass().
-            PipelineEventDispatcher::fireStepFailed($this->manifest, $outerIndex, $stepClass, $cause);
-
-            // onStepFailed fires BEFORE FailStrategy branching.
-            // A throwing onStepFailed propagates and bypasses the
-            // FailStrategy branching for THIS failure (no compensation dispatch,
-            // no SkipAndContinue advance; Laravel marks the wrapper failed with
-            // the hook exception instead of the original step exception).
-            StepInvoker::fireHooks(
-                $this->manifest->onStepFailedHooks,
-                StepDefinition::fromJobClass($stepClass),
-                $this->manifest->context,
-                $cause,
-            );
-
-            if ($this->manifest->failStrategy === FailStrategy::SkipAndContinue) {
-                Log::warning('Pipeline step skipped under SkipAndContinue', [
-                    'pipelineId' => $this->manifest->pipelineId,
-                    'stepClass' => $stepClass,
-                    'stepIndex' => $outerIndex,
-                    'nestedCursor' => $this->manifest->nestedCursor,
-                    'exception' => $cause->getMessage(),
-                ]);
-
-                // NFR19: clear the non-serializable Throwable before dispatching
-                // the next wrapper job so the downstream queue payload stays
-                // serializable even outside the structural __serialize guard.
-                $this->manifest->failureException = null;
-
-                try {
-                    $this->advanceAndContinueOrTerminate(null);
-                } catch (Throwable $dispatchException) {
-                    Log::error('Pipeline next-step dispatch failed under SkipAndContinue', [
-                        'pipelineId' => $this->manifest->pipelineId,
-                        'nextOuterIndex' => $this->manifest->currentStepIndex,
-                        'nestedCursor' => $this->manifest->nestedCursor,
-                        'skippedStepClass' => $stepClass,
-                        'exception' => $dispatchException->getMessage(),
-                    ]);
-
-                    // Release the concurrency slot when the
-                    // SkipAndContinue advance-dispatch fails (no next wrapper
-                    // ran to release it, and the success tail was never
-                    // reached). Reads from the manifest so a concurrent
-                    // success-tail release via advanceAndContinueOrTerminate
-                    // (which nulls the field after releasing) is a no-op.
-                    PipelineConcurrencyGate::release($this->manifest->concurrencyKey);
-                    $this->manifest->concurrencyKey = null;
-
-                    throw $dispatchException;
-                }
-
-                return;
-            }
-
-            if ($this->manifest->failStrategy === FailStrategy::StopAndCompensate) {
-                // Belt-and-suspenders: clear the nested cursor before
-                // compensation dispatch so the chained CompensationStepJob
-                // payloads do not carry stale cursor
-                // state into failed_jobs records.
-                $this->manifest->nestedCursor = [];
-                QueuedCompensationDispatcher::dispatchChain($this->manifest);
-            }
-
-            Log::error('Pipeline step failed', [
-                'pipelineId' => $this->manifest->pipelineId,
-                'currentStepIndex' => $outerIndex,
-                'stepClass' => $stepClass,
-                'exception' => $cause->getMessage(),
-            ]);
-
-            // Pipeline-level onFailure/onComplete callbacks and
-            // PipelineCompleted event fire AFTER per-step onStepFailed,
-            // AFTER compensation dispatch, AFTER
-            // the Log::error emission, and BEFORE the wrapper rethrow. The
-            // concurrency-slot release sits in a finally so a throwing
-            // callback (wrapped as StepExecutionFailed::forCallbackFailure)
-            // still releases the slot before the rethrow propagates.
-            try {
-                try {
-                    StepInvoker::firePipelineCallback(
-                        $this->manifest->onFailureCallback,
-                        $this->manifest->context,
-                        $cause,
-                    );
-                } catch (Throwable $callbackException) {
-                    throw StepExecutionFailed::forCallbackFailure(
-                        $this->manifest->pipelineId,
-                        $outerIndex,
-                        $stepClass,
-                        $callbackException,
-                        $cause,
-                    );
-                }
-
-                try {
-                    StepInvoker::firePipelineCallback($this->manifest->onCompleteCallback, $this->manifest->context);
-                } catch (Throwable $callbackException) {
-                    throw StepExecutionFailed::forCallbackFailure(
-                        $this->manifest->pipelineId,
-                        $outerIndex,
-                        $stepClass,
-                        $callbackException,
-                        $cause,
-                    );
-                }
-
-                // PipelineCompleted fires at the terminal failure exit
-                // of a queued wrapper under StopImmediately /
-                // StopAndCompensate, AFTER onFailure + onComplete callbacks
-                // and BEFORE the rethrow that marks the wrapper failed.
-                PipelineEventDispatcher::fireCompleted($this->manifest);
-            } finally {
-                // Release the concurrency slot at the terminal failure tail.
-                // The finally guarantees release even when a lifecycle
-                // callback throws (wrapped as
-                // StepExecutionFailed::forCallbackFailure above) or when
-                // fireCompleted itself throws. No-op when maxConcurrent()
-                // was not configured on the pipeline.
-                PipelineConcurrencyGate::release($this->manifest->concurrencyKey);
-                $this->manifest->concurrencyKey = null;
-            }
-
-            throw $cause;
+            return;
         }
+
+        unset(self::$running[$this->manifest->pipelineId]);
 
         // PipelineStepCompleted fires after afterEach hooks return
         // and BEFORE advanceAndContinueOrTerminate hops to the next
@@ -377,6 +257,199 @@ final class PipelineStepJob implements ShouldQueue
         PipelineEventDispatcher::fireStepCompleted($this->manifest, $outerIndex, $stepClass);
 
         $this->advanceAndContinueOrTerminate($stepClass);
+    }
+
+    /**
+     * Handle a step interrupted by the worker timeout.
+     *
+     * Laravel kills the worker right after this hook, so the catch block of
+     * handle() never runs for a timeout. Every other exception is ignored:
+     * a thrown exception was already handled by handle(), and a
+     * MaxAttemptsExceededException cannot be told apart from a step that is
+     * still running on another worker.
+     *
+     * @param Throwable|null $exception The throwable that marked the wrapper as failed.
+     * @return void
+     */
+    public function failed(?Throwable $exception): void
+    {
+        if (! $exception instanceof TimeoutExceededException) {
+            return;
+        }
+
+        $running = self::$running[$this->manifest->pipelineId] ?? null;
+
+        if ($running === null) {
+            return;
+        }
+
+        unset(self::$running[$this->manifest->pipelineId]);
+
+        try {
+            $running['job']->handleStepFailure($running['stepClass'], $running['outerIndex'], $exception);
+        } catch (Throwable $failure) {
+            if ($failure !== $exception) {
+                report($failure);
+            }
+        }
+    }
+
+    /**
+     * Record a step failure and apply the pipeline's FailStrategy.
+     *
+     * @param string $stepClass Fully qualified class name of the failing step.
+     * @param int $outerIndex Zero-based outer position of the failing step.
+     * @param Throwable $exception The throwable raised by the step, its hooks, or the worker timeout.
+     * @return void
+     * @throws Throwable The failure cause under StopImmediately and StopAndCompensate, or the exception raised by a callback.
+     */
+    private function handleStepFailure(string $stepClass, int $outerIndex, Throwable $exception): void
+    {
+        // Collapse double-wrapping (deferred-work.md:25): when an inner
+        // step is itself a pipeline that threw StepExecutionFailed, unwrap
+        // to its underlying cause so the outer frame wraps ONCE.
+        $cause = $exception instanceof StepExecutionFailed
+            ? ($exception->getPrevious() ?? $exception)
+            : $exception;
+
+        // Last-failure-wins: subsequent failures overwrite the recorded fields.
+        // For cursor-resolved failures, failedStepIndex records the
+        // outermost nested-group position so downstream diagnostics
+        // (including CompensationStepJob's manifest inspection) point at
+        // the failing group rather than at the inner index.
+        $this->manifest->failureException = $cause;
+        $this->manifest->failedStepClass = $stepClass;
+        $this->manifest->failedStepIndex = $outerIndex;
+
+        // PipelineStepFailed fires BEFORE onStepFailed per-step hooks
+        // (queued-mode symmetry with SyncExecutor).
+        // $stepClass is always a flat class-string here: the array-shape
+        // branches return earlier in handle(), so this catch only runs
+        // for a flat step. For nested inner steps the outer index uses
+        // cursor[0] stored in $outerIndex per resolveCurrentStepClass().
+        PipelineEventDispatcher::fireStepFailed($this->manifest, $outerIndex, $stepClass, $cause);
+
+        // onStepFailed fires BEFORE FailStrategy branching.
+        // A throwing onStepFailed propagates and bypasses the
+        // FailStrategy branching for THIS failure (no compensation dispatch,
+        // no SkipAndContinue advance; Laravel marks the wrapper failed with
+        // the hook exception instead of the original step exception).
+        StepInvoker::fireHooks(
+            $this->manifest->onStepFailedHooks,
+            StepDefinition::fromJobClass($stepClass),
+            $this->manifest->context,
+            $cause,
+        );
+
+        if ($this->manifest->failStrategy === FailStrategy::SkipAndContinue) {
+            Log::warning('Pipeline step skipped under SkipAndContinue', [
+                'pipelineId' => $this->manifest->pipelineId,
+                'stepClass' => $stepClass,
+                'stepIndex' => $outerIndex,
+                'nestedCursor' => $this->manifest->nestedCursor,
+                'exception' => $cause->getMessage(),
+            ]);
+
+            // NFR19: clear the non-serializable Throwable before dispatching
+            // the next wrapper job so the downstream queue payload stays
+            // serializable even outside the structural __serialize guard.
+            $this->manifest->failureException = null;
+
+            try {
+                $this->advanceAndContinueOrTerminate(null);
+            } catch (Throwable $dispatchException) {
+                Log::error('Pipeline next-step dispatch failed under SkipAndContinue', [
+                    'pipelineId' => $this->manifest->pipelineId,
+                    'nextOuterIndex' => $this->manifest->currentStepIndex,
+                    'nestedCursor' => $this->manifest->nestedCursor,
+                    'skippedStepClass' => $stepClass,
+                    'exception' => $dispatchException->getMessage(),
+                ]);
+
+                // Release the concurrency slot when the
+                // SkipAndContinue advance-dispatch fails (no next wrapper
+                // ran to release it, and the success tail was never
+                // reached). Reads from the manifest so a concurrent
+                // success-tail release via advanceAndContinueOrTerminate
+                // (which nulls the field after releasing) is a no-op.
+                PipelineConcurrencyGate::release($this->manifest->concurrencyKey);
+                $this->manifest->concurrencyKey = null;
+
+                throw $dispatchException;
+            }
+
+            return;
+        }
+
+        if ($this->manifest->failStrategy === FailStrategy::StopAndCompensate) {
+            // Belt-and-suspenders: clear the nested cursor before
+            // compensation dispatch so the chained CompensationStepJob
+            // payloads do not carry stale cursor
+            // state into failed_jobs records.
+            $this->manifest->nestedCursor = [];
+            QueuedCompensationDispatcher::dispatchChain($this->manifest);
+        }
+
+        Log::error('Pipeline step failed', [
+            'pipelineId' => $this->manifest->pipelineId,
+            'currentStepIndex' => $outerIndex,
+            'stepClass' => $stepClass,
+            'exception' => $cause->getMessage(),
+        ]);
+
+        // Pipeline-level onFailure/onComplete callbacks and
+        // PipelineCompleted event fire AFTER per-step onStepFailed,
+        // AFTER compensation dispatch, AFTER
+        // the Log::error emission, and BEFORE the wrapper rethrow. The
+        // concurrency-slot release sits in a finally so a throwing
+        // callback (wrapped as StepExecutionFailed::forCallbackFailure)
+        // still releases the slot before the rethrow propagates.
+        try {
+            try {
+                StepInvoker::firePipelineCallback(
+                    $this->manifest->onFailureCallback,
+                    $this->manifest->context,
+                    $cause,
+                );
+            } catch (Throwable $callbackException) {
+                throw StepExecutionFailed::forCallbackFailure(
+                    $this->manifest->pipelineId,
+                    $outerIndex,
+                    $stepClass,
+                    $callbackException,
+                    $cause,
+                );
+            }
+
+            try {
+                StepInvoker::firePipelineCallback($this->manifest->onCompleteCallback, $this->manifest->context);
+            } catch (Throwable $callbackException) {
+                throw StepExecutionFailed::forCallbackFailure(
+                    $this->manifest->pipelineId,
+                    $outerIndex,
+                    $stepClass,
+                    $callbackException,
+                    $cause,
+                );
+            }
+
+            // PipelineCompleted fires at the terminal failure exit
+            // of a queued wrapper under StopImmediately /
+            // StopAndCompensate, AFTER onFailure + onComplete callbacks
+            // and BEFORE the rethrow that marks the wrapper failed.
+            PipelineEventDispatcher::fireCompleted($this->manifest);
+        } finally {
+            // Release the concurrency slot at the terminal failure tail.
+            // The finally guarantees release even when a lifecycle
+            // callback throws (wrapped as
+            // StepExecutionFailed::forCallbackFailure above) or when
+            // fireCompleted itself throws. No-op when maxConcurrent()
+            // was not configured on the pipeline.
+            PipelineConcurrencyGate::release($this->manifest->concurrencyKey);
+            $this->manifest->concurrencyKey = null;
+        }
+
+        throw $cause;
     }
 
     /**
@@ -503,7 +576,7 @@ final class PipelineStepJob implements ShouldQueue
     private function advanceAndContinueOrTerminate(?string $completedStepClass): void
     {
         if ($completedStepClass !== null) {
-            $this->manifest->markStepCompleted($completedStepClass);
+            $this->manifest->markStepCompleted($completedStepClass, $this->resolveCurrentConfig());
 
             $this->manifest->failureException = null;
             $this->manifest->failedStepClass = null;

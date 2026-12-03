@@ -70,7 +70,7 @@ JobPipeline::make()
 - `backoff(int)` : secondes d'attente entre les tentatives. `0` signifie aucune attente. Doit être non négatif.
 - `timeout(int)` : temps d'exécution maximal en secondes pour le wrapper en queue. Doit être supérieur ou égal à 1.
 
-Ces valeurs sont propagées sur les propriétés `$tries`, `$backoff` et `$timeout` du wrapper `PipelineStepJob` de l'étape, et le worker de queue Laravel les applique. En mode synchrone, `retry` et `backoff` n'ont aucun effet (l'étape s'exécute inline une seule fois) et `timeout` est ignoré car la requête PHP a sa propre limite d'exécution.
+`retry` et `backoff` s'exécutent dans le processus courant, en mode synchrone comme en queue : le worker attend entre les tentatives et le wrapper garde `$tries = 1`. `timeout` est posé sur le wrapper en queue et appliqué par le worker, il couvre donc toutes les tentatives et le backoff de l'étape. Il est ignoré en mode synchrone. Voir [Pipelines en file d'attente](queued-pipelines.md#timeouts) pour le comportement en cas de dépassement.
 
 ## Valeurs par défaut au niveau pipeline
 

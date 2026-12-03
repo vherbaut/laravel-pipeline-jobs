@@ -10,6 +10,7 @@ use Vherbaut\LaravelPipelineJobs\Context\FailureContext;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Contracts\CompensableJob;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensationInvoker;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepQueueJob;
 
 /**
  * Synchronous best-effort compensation chain runner.
@@ -45,21 +46,16 @@ final class SyncCompensationRunner
             return;
         }
 
-        $reversedCompleted = array_reverse($manifest->completedSteps);
         $failureContext = FailureContext::fromManifest($manifest);
 
-        foreach ($reversedCompleted as $completedStep) {
-            if (! isset($manifest->compensationMapping[$completedStep])) {
-                continue;
-            }
-
-            $compensationClass = $manifest->compensationMapping[$completedStep];
-
+        foreach ($manifest->pendingCompensations() as $compensationClass) {
             try {
                 $job = app()->make($compensationClass);
+                $queueJob = StepQueueJob::attachTo($job);
 
                 if ($job instanceof CompensableJob) {
                     CompensationInvoker::invokeCompensate($job, $manifest->context, $failureContext);
+                    $queueJob?->throwIfInterrupted($compensationClass);
 
                     continue;
                 }
@@ -70,6 +66,7 @@ final class SyncCompensationRunner
                 }
 
                 app()->call([$job, 'handle']);
+                $queueJob?->throwIfInterrupted($compensationClass);
             } catch (Throwable $compensationException) {
                 CompensationInvoker::reportCompensationFailure(
                     $manifest,

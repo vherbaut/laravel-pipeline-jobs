@@ -12,6 +12,8 @@ This package provides a comprehensive testing toolkit that follows the same patt
 
 ## Fake Mode
 
+> `Pipeline::fake()` intercepts pipelines created through the `Pipeline` facade and through `JobPipeline`. A listener registered with `JobPipeline::listen()` or `JobPipeline::make()->toListener()` is recorded when its event is dispatched. A listener registered through the faked facade is recorded at registration.
+
 Fake mode intercepts all pipeline executions without actually running any steps. Useful when you want to verify that a pipeline was dispatched with the correct configuration, without caring about step execution.
 
 ```php
@@ -43,7 +45,7 @@ Enable recording mode by calling `recording()` on the fake.
 it('executes all order steps and updates context', function () {
     $fake = Pipeline::fake()->recording();
 
-    JobPipeline::make([
+    Pipeline::make([
         ValidateOrder::class,
         ChargeCustomer::class,
         CreateShipment::class,
@@ -103,7 +105,7 @@ One of the most powerful testing features is the ability to inspect the context 
 it('charges the customer before creating shipment', function () {
     $fake = Pipeline::fake()->recording();
 
-    JobPipeline::make([
+    Pipeline::make([
         ValidateOrder::class,
         ChargeCustomer::class,
         CreateShipment::class,
@@ -133,10 +135,11 @@ it('compensates completed steps on failure', function () {
     $fake = Pipeline::fake()->recording();
 
     try {
-        JobPipeline::make()
+        Pipeline::make()
             ->step(ReserveInventory::class)->compensateWith(ReleaseInventory::class)
             ->step(ChargeCustomer::class)->compensateWith(RefundCustomer::class)
             ->step(FailingStep::class)->compensateWith(UndoFailingStep::class)
+            ->onFailure(FailStrategy::StopAndCompensate)
             ->send(new OrderContext(order: $order))
             ->run();
     } catch (StepExecutionFailed) {

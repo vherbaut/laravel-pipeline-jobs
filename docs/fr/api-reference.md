@@ -119,6 +119,7 @@ La facade `Pipeline` sert de proxy vers `JobPipeline` et ajoute la méthode `fak
 | `InvalidPipelineDefinition` | Le pipeline n'a aucune étape, ou `compensateWith()` est appelé avant toute étape. |
 | `StepExecutionFailed` | Une étape a levé une exception durant l'exécution synchrone. Encapsule l'exception originale. Quand un callback au niveau pipeline (`onFailure(Closure)` ou `onComplete`) lève sur la branche d'échec, `StepExecutionFailed::forCallbackFailure()` produit un variant qui préserve l'exception d'étape originale dans `$originalStepException`. |
 | `ContextSerializationFailed` | Le contexte contient des propriétés non sérialisables (closures, ressources, classes anonymes). |
+| `UnsupportedQueueInteraction` | Une étape ou une compensation appelle `release()`. |
 | `CompensationFailed` | Classe d'exception de base pour les échecs de rollback. Disponible pour le code utilisateur qui souhaite lever une exception typée depuis un job de compensation. |
 
 ## Events

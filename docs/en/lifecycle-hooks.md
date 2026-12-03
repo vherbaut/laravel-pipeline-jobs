@@ -244,7 +244,7 @@ it('fires the success callback', function () {
     $fake = Pipeline::fake()->recording();
     $successFired = false;
 
-    JobPipeline::make([ProcessOrder::class])
+    Pipeline::make([ProcessOrder::class])
         ->onSuccess(function () use (&$successFired) {
             $successFired = true;
         })

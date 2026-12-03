@@ -123,13 +123,16 @@ Un groupe parallèle accepte uniquement des **sous étapes plates** (class strin
 
 La raison est le deep clone du manifest par sous étape : ces mécanismes (parallèle, nested, branch) posent chacun des invariants de cursor et de sélection qui se cassent si on les démultiplie par N.
 
-Pour combiner parallèle et nested / branch, **enveloppez le parallèle à l'extérieur** ou **utilisez un sous pipeline** :
+Pour combiner parallèle et nested / branch, **placez le groupe parallèle dans un sous pipeline** :
 
 ```php
-// Correct : parallèle autour d'un sous pipeline
-JobPipeline::parallel([
-    JobPipeline::nest([StepA::class, StepB::class]),
-    StepC::class,
+// Correct : groupe parallèle dans un sous pipeline
+JobPipeline::make([
+    JobPipeline::nest(JobPipeline::make([
+        StepA::class,
+        JobPipeline::parallel([StepB::class, StepC::class]),
+    ])),
+    StepD::class,
 ]);
 ```
 

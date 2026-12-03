@@ -119,6 +119,7 @@ The `Pipeline` facade proxies to `JobPipeline` and adds the `fake()` method for 
 | `InvalidPipelineDefinition` | Pipeline has no steps, or `compensateWith()` called before any step. |
 | `StepExecutionFailed` | A step threw an exception during synchronous execution. Wraps the original exception. When a pipeline-level callback (`onFailure(Closure)` or `onComplete`) throws on the failure path, `StepExecutionFailed::forCallbackFailure()` produces a variant that preserves the original step exception on `$originalStepException`. |
 | `ContextSerializationFailed` | Context contains non serializable properties (closures, resources, anonymous classes). |
+| `UnsupportedQueueInteraction` | A step or a compensation calls `release()`. |
 | `CompensationFailed` | Base exception class for rollback failures. Available for user code that wants to throw a typed exception from a compensation job. |
 
 ## Events

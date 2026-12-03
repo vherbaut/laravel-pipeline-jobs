@@ -244,7 +244,7 @@ it('déclenche le callback de succès', function () {
     $fake = Pipeline::fake()->recording();
     $successDeclenche = false;
 
-    JobPipeline::make([ProcessOrder::class])
+    Pipeline::make([ProcessOrder::class])
         ->onSuccess(function () use (&$successDeclenche) {
             $successDeclenche = true;
         })

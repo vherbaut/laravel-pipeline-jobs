@@ -69,7 +69,7 @@ class SyncProduct
     use InteractsWithPipeline;
 
     public function __construct(
-        public readonly int $productId,
+        public readonly ?int $productId = null,
     ) {}
 
     public function handle(ProductSyncService $sync): void
@@ -86,6 +86,8 @@ class SyncProduct
     }
 }
 ```
+
+The job must be constructible without arguments inside a pipeline, because the container builds it. Give every constructor parameter that the container cannot resolve a default value.
 
 ## How It Works Under the Hood
 

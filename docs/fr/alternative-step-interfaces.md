@@ -169,8 +169,7 @@ JobPipeline::make()
     ->onQueue('high')
     ->retry(3)
     ->backoff(5)
-    ->step(ActionStep::class)
-    ->when(fn (?OrderContext $ctx) => $ctx->status === 'pending')
+    ->when(fn (?OrderContext $ctx) => $ctx?->status === 'pending', ActionStep::class)
     ->run();
 ```
 

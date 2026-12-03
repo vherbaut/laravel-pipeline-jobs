@@ -179,15 +179,14 @@ No `onStepFailed` hook fires for selector failures (the selector is infrastructu
 
 The compensation map (`compensationMapping`) is built at build time by merging **all branches**. At runtime only one branch runs, but the map includes compensations from every alternative.
 
-Edge case to know : if two branches declare the **same job class** with **different** compensations, `array_merge` applies "last declared wins" semantics. If the first branch runs and fails under `StopAndCompensate`, the compensation invoked is that of the **last** declared branch, not of the executed one.
+The same job class may appear in several branches with different compensations. The compensation that runs is the one declared on the executed branch.
 
 ```php
-// Avoid : FooJob with two different compensations depending on the branch.
 Step::branch(fn ($ctx) => $ctx->path, [
     'a' => Step::make(FooJob::class)->withCompensation(CompensateA::class),
     'b' => Step::make(FooJob::class)->withCompensation(CompensateB::class),
 ]);
-// If branch 'a' runs and fails, CompensateB is invoked (map["FooJob"] = CompensateB::class).
+// If branch 'a' runs and a later step fails, CompensateA is invoked.
 ```
 
 The workaround is to use **distinct** job classes per branch (each with its appropriate compensation), or to accept the documented semantic.

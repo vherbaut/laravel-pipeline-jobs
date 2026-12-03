@@ -24,7 +24,25 @@ Chaque job en queue transporte le manifest complet du pipeline (contexte, liste 
 
 ## Retries
 
-Les étapes des pipelines en queue utilisent `tries = 1` par défaut. Cela empêche la ré exécution d'étapes déjà complétées après un crash de worker. Si vous avez besoin de retries, implémentez la logique de retry dans chaque job individuel.
+Les étapes des pipelines en queue utilisent `tries = 1` par défaut. Cela empêche la ré exécution d'étapes déjà complétées après un crash de worker. Si vous avez besoin de retries, utilisez [`retry()` et `backoff()`](per-step-configuration.md) sur l'étape.
+
+## Timeouts
+
+Une étape qui dépasse son timeout est traitée comme une étape en échec : les hooks et callbacks d'échec s'exécutent, la `FailStrategy` s'applique (compensation comprise) et le slot `maxConcurrent()` est libéré. Laravel tue ensuite le worker et le wrapper arrive dans `failed_jobs`. Cela nécessite l'extension `pcntl`. L'étape interrompue peut avoir fait une partie de son travail et n'est pas compensée elle même, gardez donc ses effets idempotents.
+
+Un worker qui meurt sans timeout (mémoire épuisée, `kill -9`, panne serveur) ne déclenche **pas** la compensation. C'est aussi le cas d'un `retry_after` plus court que l'étape : Laravel signale les deux par `MaxAttemptsExceededException`, et l'étape d'origine peut encore être en cours. Gardez un `retry_after` supérieur à votre plus long timeout et surveillez `failed_jobs`.
+
+## Interactions avec la queue
+
+Les étapes qui utilisent le trait `InteractsWithQueue` de Laravel se comportent ainsi dans un pipeline, en mode synchrone comme en queue.
+
+| Appel | Effet |
+|-------|-------|
+| `$this->fail($exception)` | L'étape échoue avec cette exception au retour de `handle()`. Elle n'est pas retentée. |
+| `$this->release($delay)` | Non supporté. L'étape échoue avec `UnsupportedQueueInteraction`. |
+| `$this->delete()` | Aucun effet. L'étape se termine normalement. |
+
+La méthode `middleware()` et la propriété `$tries` d'une classe d'étape sont ignorées. Configurez l'étape avec `retry()`, `backoff()` et `timeout()`.
 
 ## Sérialisation
 

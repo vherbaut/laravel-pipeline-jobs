@@ -24,7 +24,25 @@ Each queued job carries the complete pipeline manifest (context, step list, prog
 
 ## Retries
 
-Queued pipeline steps use `tries = 1` by default. This prevents the re execution of already completed steps after a worker crash. If you need retries, implement retry logic within each individual job.
+Queued pipeline steps use `tries = 1` by default. This prevents the re execution of already completed steps after a worker crash. If you need retries, use [`retry()` and `backoff()`](per-step-configuration.md#per-step-retry-backoff-timeout) on the step.
+
+## Timeouts
+
+A step that exceeds its timeout is handled as a failed step: failure hooks and callbacks run, the `FailStrategy` applies (including compensation), and the `maxConcurrent()` slot is released. Laravel then kills the worker and the wrapper lands in `failed_jobs`. This requires the `pcntl` extension. The timed out step may have done part of its work and is not compensated itself, so keep its side effects idempotent.
+
+A worker that dies without a timeout (out of memory, `kill -9`, server crash) does **not** trigger compensation. The same goes for a `retry_after` shorter than the step: Laravel reports both as `MaxAttemptsExceededException`, and the original step may still be running. Keep `retry_after` longer than your longest timeout and monitor `failed_jobs`.
+
+## Queue Interactions
+
+Steps that use Laravel's `InteractsWithQueue` trait behave as follows inside a pipeline, in sync and queued mode.
+
+| Call | Effect |
+|------|--------|
+| `$this->fail($exception)` | The step fails with that exception once `handle()` returns. It is not retried. |
+| `$this->release($delay)` | Not supported. The step fails with `UnsupportedQueueInteraction`. |
+| `$this->delete()` | No effect. The step completes normally. |
+
+The `middleware()` method and the `$tries` property of a step class are ignored. Configure the step with `retry()`, `backoff()`, and `timeout()` instead.
 
 ## Serialization
 
