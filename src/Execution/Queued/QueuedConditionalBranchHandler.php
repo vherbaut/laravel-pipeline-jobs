@@ -12,6 +12,7 @@ use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
 use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Execution\PipelineStepJob;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineConcurrencyGate;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvoker;
 
@@ -244,8 +245,14 @@ final class QueuedConditionalBranchHandler
                     // when a SkipAndContinue selector failure completes
                     // the pipeline with no more positions to dispatch.
                     PipelineEventDispatcher::fireCompleted($manifest);
+
+                    PipelineConcurrencyGate::release($manifest->concurrencyKey);
+                    $manifest->concurrencyKey = null;
                 }
             } catch (Throwable $dispatchException) {
+                PipelineConcurrencyGate::release($manifest->concurrencyKey);
+                $manifest->concurrencyKey = null;
+
                 Log::error('Pipeline next-step dispatch failed under SkipAndContinue after selector failure', [
                     'pipelineId' => $manifest->pipelineId,
                     'groupIndex' => $groupIndex,
@@ -272,33 +279,38 @@ final class QueuedConditionalBranchHandler
         ]);
 
         try {
-            StepInvoker::firePipelineCallback($manifest->onFailureCallback, $manifest->context, $cause);
-        } catch (Throwable $callbackException) {
-            throw StepExecutionFailed::forCallbackFailure(
-                $manifest->pipelineId,
-                $groupIndex,
-                $branchWrapperLabel,
-                $callbackException,
-                $cause,
-            );
-        }
+            try {
+                StepInvoker::firePipelineCallback($manifest->onFailureCallback, $manifest->context, $cause);
+            } catch (Throwable $callbackException) {
+                throw StepExecutionFailed::forCallbackFailure(
+                    $manifest->pipelineId,
+                    $groupIndex,
+                    $branchWrapperLabel,
+                    $callbackException,
+                    $cause,
+                );
+            }
 
-        try {
-            StepInvoker::firePipelineCallback($manifest->onCompleteCallback, $manifest->context);
-        } catch (Throwable $callbackException) {
-            throw StepExecutionFailed::forCallbackFailure(
-                $manifest->pipelineId,
-                $groupIndex,
-                $branchWrapperLabel,
-                $callbackException,
-                $cause,
-            );
-        }
+            try {
+                StepInvoker::firePipelineCallback($manifest->onCompleteCallback, $manifest->context);
+            } catch (Throwable $callbackException) {
+                throw StepExecutionFailed::forCallbackFailure(
+                    $manifest->pipelineId,
+                    $groupIndex,
+                    $branchWrapperLabel,
+                    $callbackException,
+                    $cause,
+                );
+            }
 
-        // PipelineCompleted fires at the terminal failure exit of a
-        // queued selector failure AFTER onFailure + onComplete callbacks
-        // and BEFORE the StepExecutionFailed rethrow.
-        PipelineEventDispatcher::fireCompleted($manifest);
+            // PipelineCompleted fires at the terminal failure exit of a
+            // queued selector failure AFTER onFailure + onComplete callbacks
+            // and BEFORE the StepExecutionFailed rethrow.
+            PipelineEventDispatcher::fireCompleted($manifest);
+        } finally {
+            PipelineConcurrencyGate::release($manifest->concurrencyKey);
+            $manifest->concurrencyKey = null;
+        }
 
         throw StepExecutionFailed::forStep(
             $manifest->pipelineId,

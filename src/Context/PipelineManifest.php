@@ -187,6 +187,16 @@ final class PipelineManifest
     public ?SerializableClosure $onCompleteCallback = null;
 
     /**
+     * Compensations that differ from the class level mapping, keyed by completedSteps index.
+     *
+     * Only filled for a step class used several times with different
+     * compensations. A null entry means this occurrence has no compensation.
+     *
+     * @var array<int, string|null>
+     */
+    public array $compensationOverrides = [];
+
+    /**
      * Create a new pipeline manifest.
      *
      * @param string $pipelineId Unique identifier for this pipeline run (UUID).
@@ -274,11 +284,34 @@ final class PipelineManifest
      * Record a step as completed.
      *
      * @param string $stepClass Fully qualified class name of the completed step.
+     * @param array<string, mixed>|null $stepConfig Resolved configuration of this occurrence of the step.
      * @return void
      */
-    public function markStepCompleted(string $stepClass): void
+    public function markStepCompleted(string $stepClass, ?array $stepConfig = null): void
     {
+        if ($stepConfig !== null && array_key_exists('compensation', $stepConfig)) {
+            $this->compensationOverrides[count($this->completedSteps)] = $stepConfig['compensation'];
+        }
+
         $this->completedSteps[] = $stepClass;
+    }
+
+    /**
+     * Get the compensations to run for the completed steps, in reverse order of completion.
+     *
+     * @return array<int, string> Compensation class names.
+     */
+    public function pendingCompensations(): array
+    {
+        $compensations = [];
+
+        foreach ($this->completedSteps as $index => $stepClass) {
+            $compensations[] = array_key_exists($index, $this->compensationOverrides)
+                ? $this->compensationOverrides[$index]
+                : $this->compensationMapping[$stepClass] ?? null;
+        }
+
+        return array_reverse(array_values(array_filter($compensations)));
     }
 
     /**
@@ -338,6 +371,7 @@ final class PipelineManifest
             'stepConfigs' => $this->stepConfigs,
             'currentStepIndex' => $this->currentStepIndex,
             'completedSteps' => $this->completedSteps,
+            'compensationOverrides' => $this->compensationOverrides,
             'context' => $this->context,
             'failStrategy' => $this->failStrategy,
             'failedStepClass' => $this->failedStepClass,
@@ -377,6 +411,7 @@ final class PipelineManifest
         $this->stepConfigs = $data['stepConfigs'] ?? [];
         $this->currentStepIndex = $data['currentStepIndex'];
         $this->completedSteps = $data['completedSteps'];
+        $this->compensationOverrides = $data['compensationOverrides'] ?? [];
         $this->context = $data['context'];
         $this->failStrategy = $data['failStrategy'];
         $this->failedStepClass = $data['failedStepClass'] ?? null;

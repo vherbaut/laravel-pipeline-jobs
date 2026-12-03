@@ -6,6 +6,7 @@ namespace Vherbaut\LaravelPipelineJobs\Testing;
 
 use Closure;
 use Laravel\SerializableClosure\SerializableClosure;
+use ReflectionFunction;
 use Throwable;
 use Vherbaut\LaravelPipelineJobs\ConditionalBranch;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
@@ -52,6 +53,25 @@ final class FakePipelineBuilder
         array $jobs = [],
     ) {
         $this->builder = new PipelineBuilder($jobs);
+    }
+
+    /**
+     * Wrap a builder that was not created through the faked facade.
+     *
+     * @internal
+     *
+     * @param PipelineFake $fake The fake instance that records pipeline executions.
+     * @param PipelineBuilder $builder The builder to record.
+     * @param Closure|null $returnCallback The return closure registered on the builder.
+     * @return self
+     */
+    public static function wrap(PipelineFake $fake, PipelineBuilder $builder, ?Closure $returnCallback): self
+    {
+        $wrapper = new self($fake);
+        $wrapper->builder = $builder;
+        $wrapper->returnCallback = $returnCallback;
+
+        return $wrapper;
     }
 
     /**
@@ -759,9 +779,20 @@ final class FakePipelineBuilder
      */
     public function run(): mixed
     {
-        $definition = $this->builder->build();
-        $resolvedContext = $this->resolveContext();
+        return $this->record($this->builder->build(), $this->resolveContext());
+    }
 
+    /**
+     * Record a built definition, executing it in recording mode.
+     *
+     * @internal
+     *
+     * @param PipelineDefinition $definition The pipeline definition to record.
+     * @param PipelineContext|null $resolvedContext The resolved pipeline context.
+     * @return mixed The value documented on run().
+     */
+    public function record(PipelineDefinition $definition, ?PipelineContext $resolvedContext): mixed
+    {
         if ($this->fake->isRecording()) {
             try {
                 $finalContext = $this->executeWithRecording($definition, $resolvedContext);
@@ -788,7 +819,8 @@ final class FakePipelineBuilder
      *
      * Builds the PipelineDefinition, resolves the sent context, stores
      * both in the PipelineFake, and returns a closure that does nothing
-     * when invoked.
+     * when invoked. No context is recorded when the context closure expects
+     * the event, because no event exists yet.
      *
      * @return Closure(object): void A no-op listener closure.
      *
@@ -797,8 +829,11 @@ final class FakePipelineBuilder
     public function toListener(): Closure
     {
         $definition = $this->builder->build();
-        $resolvedContext = $this->resolveContext();
-        $this->fake->recordPipeline($definition, $resolvedContext);
+        $context = $this->builder->getContext();
+        $expectsEvent = $context instanceof Closure
+            && (new ReflectionFunction($context))->getNumberOfRequiredParameters() > 0;
+
+        $this->fake->recordPipeline($definition, $expectsEvent ? null : $this->resolveContext());
 
         return function (object $event): void {};
     }

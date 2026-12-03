@@ -193,7 +193,7 @@ final class ParallelStepJob implements ShouldQueue
                 $this->manifest->context,
             );
 
-            $this->manifest->markStepCompleted($this->stepClass);
+            $this->manifest->markStepCompleted($this->stepClass, $this->resolveSubStepConfig());
 
             // Persist the succeeded signal separately from the context so
             // context-less pipelines ($manifest->context === null) still

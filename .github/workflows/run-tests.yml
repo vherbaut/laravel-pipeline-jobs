@@ -46,6 +46,11 @@ jobs:
           key: ${{ runner.os }}-php-${{ matrix.php }}-laravel-${{ matrix.laravel }}-${{ hashFiles('**/composer.json') }}
           restore-keys: ${{ runner.os }}-php-${{ matrix.php }}-laravel-${{ matrix.laravel }}-
 
+      # Every Laravel 11 release has security advisories, so Composer refuses to install it.
+      - name: Allow insecure Laravel 11 packages
+        if: matrix.laravel == '11.*'
+        run: composer config audit.block-insecure false
+
       - name: Install dependencies
         run: |
           composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --dev --no-interaction --no-update

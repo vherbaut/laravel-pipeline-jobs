@@ -123,7 +123,14 @@ final class SyncNestedPipelineRunner
                 }
 
                 if ($entryType === 'branch') {
-                    SyncConditionalBranchRunner::run($manifest, $groupIndex, $entry, advanceOuter: false);
+                    SyncConditionalBranchRunner::run(
+                        $manifest,
+                        $groupIndex,
+                        $entry,
+                        $conditionEntry,
+                        $configEntry,
+                        advanceOuter: false,
+                    );
 
                     continue;
                 }
@@ -184,7 +191,7 @@ final class SyncNestedPipelineRunner
                     $manifest->context,
                 );
 
-                $manifest->markStepCompleted($entry);
+                $manifest->markStepCompleted($entry, $flatConfig);
 
                 // Nested inner flat steps fire PipelineStepCompleted with
                 // $stepIndex = the TOP outer group index so listeners

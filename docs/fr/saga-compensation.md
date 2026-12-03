@@ -127,6 +127,7 @@ Quand un job de compensation lève lui même :
 
 - **Pipelines synchrones.** Un `Log::error('Pipeline compensation failed', [...])` est émis et l'event `Vherbaut\LaravelPipelineJobs\Events\CompensationFailed` est dispatché. L'exception de la compensation est absorbée pour que les compensations restantes continuent (sémantique best effort).
 - **Pipelines en file.** Le wrapper atterrit dans `failed_jobs` avec l'enregistrement Laravel standard. Après épuisement des tentatives (`$tries = 1`), le hook `failed()` émet un `Log::error('Pipeline compensation failed after retries', [...])` et dispatche le même event `CompensationFailed`. Le `Bus::chain` s'arrête sur la première compensation qui lève (divergence documentée avec le best effort synchrone).
+- **`fail()` et `release()`.** Une compensation qui appelle `$this->fail()` est signalée par le même log et le même event. `$this->release()` est signalé comme `UnsupportedQueueInteraction`. Les compensations restantes s'exécutent dans les deux modes, et aucun enregistrement `failed_jobs` n'est écrit.
 
 L'event `CompensationFailed` est émis **inconditionnellement**, indépendamment de tout opt in à d'autres events pipeline. Il est conçu pour l'alerting opérationnel.
 

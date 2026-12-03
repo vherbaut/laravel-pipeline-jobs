@@ -19,6 +19,8 @@ use Vherbaut\LaravelPipelineJobs\Execution\QueuedExecutor;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineConcurrencyGate;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineRateLimiter;
 use Vherbaut\LaravelPipelineJobs\Execution\SyncExecutor;
+use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
+use Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder;
 
 /**
  * Mutable builder that accumulates pipeline steps and configuration
@@ -1269,6 +1271,12 @@ final class PipelineBuilder
      */
     public function run(): mixed
     {
+        $fake = Pipeline::activeFake();
+
+        if ($fake !== null) {
+            return FakePipelineBuilder::wrap($fake, $this, $this->returnCallback)->run();
+        }
+
         $definition = $this->build();
 
         $resolvedContext = $this->context instanceof Closure
@@ -1390,6 +1398,14 @@ final class PipelineBuilder
             $resolvedContext = $contextSource instanceof Closure
                 ? ($contextSource)($event)
                 : $contextSource;
+
+            $fake = Pipeline::activeFake();
+
+            if ($fake !== null) {
+                (new FakePipelineBuilder($fake))->record($definition, $resolvedContext);
+
+                return;
+            }
 
             // Admission-control gates per listener-event-dispatch.
             PipelineRateLimiter::gate($definition->rateLimitPolicy, $resolvedContext);
@@ -1797,6 +1813,7 @@ final class PipelineBuilder
      */
     public static function resolveStepConfigs(PipelineDefinition $definition): array
     {
+        $mapping = $definition->compensationMapping();
         $configs = [];
 
         foreach ($definition->steps as $index => $step) {
@@ -1804,7 +1821,7 @@ final class PipelineBuilder
                 $subConfigs = [];
 
                 foreach ($step->steps as $subIndex => $subStep) {
-                    $subConfigs[$subIndex] = self::resolveStepConfig($subStep, $definition);
+                    $subConfigs[$subIndex] = self::resolveStepConfig($subStep, $definition, $mapping);
                 }
 
                 $configs[$index] = [
@@ -1816,18 +1833,18 @@ final class PipelineBuilder
             }
 
             if ($step instanceof NestedPipeline) {
-                $configs[$index] = self::resolveNestedStepConfigs($step);
+                $configs[$index] = self::resolveNestedStepConfigs($step, $mapping);
 
                 continue;
             }
 
             if ($step instanceof ConditionalBranch) {
-                $configs[$index] = self::resolveConditionalBranchStepConfigs($step, $definition);
+                $configs[$index] = self::resolveConditionalBranchStepConfigs($step, $definition, $mapping);
 
                 continue;
             }
 
-            $configs[$index] = self::resolveStepConfig($step, $definition);
+            $configs[$index] = self::resolveStepConfig($step, $definition, $mapping);
         }
 
         return $configs;
@@ -1850,21 +1867,22 @@ final class PipelineBuilder
      *
      * @param ConditionalBranch $branch The branch wrapper whose branches' configs are resolved.
      * @param PipelineDefinition $definition The OUTER pipeline definition carrying pipeline-level defaults for flat branch values.
+     * @param array<string, string> $mapping The root pipeline compensation mapping.
      *
      * @return array{type: string, configs: array<string, array<string, mixed>>} The branch discriminator-tagged configs payload.
      */
-    private static function resolveConditionalBranchStepConfigs(ConditionalBranch $branch, PipelineDefinition $definition): array
+    private static function resolveConditionalBranchStepConfigs(ConditionalBranch $branch, PipelineDefinition $definition, array $mapping): array
     {
         $configs = [];
 
         foreach ($branch->branches as $key => $value) {
             if ($value instanceof NestedPipeline) {
-                $configs[$key] = self::resolveNestedStepConfigs($value);
+                $configs[$key] = self::resolveNestedStepConfigs($value, $mapping);
 
                 continue;
             }
 
-            $configs[$key] = self::resolveStepConfig($value, $definition);
+            $configs[$key] = self::resolveStepConfig($value, $definition, $mapping);
         }
 
         return [
@@ -1885,10 +1903,11 @@ final class PipelineBuilder
      * helper at their respective level.
      *
      * @param NestedPipeline $nested The nested wrapper whose inner definition's configs are resolved.
+     * @param array<string, string> $mapping The root pipeline compensation mapping.
      *
      * @return array{type: string, configs: array<int, array<string, mixed>>} The nested discriminator-tagged configs payload.
      */
-    private static function resolveNestedStepConfigs(NestedPipeline $nested): array
+    private static function resolveNestedStepConfigs(NestedPipeline $nested, array $mapping): array
     {
         $innerConfigs = [];
 
@@ -1897,7 +1916,7 @@ final class PipelineBuilder
                 $parallelConfigs = [];
 
                 foreach ($subStep->steps as $grandSubIndex => $grandSubStep) {
-                    $parallelConfigs[$grandSubIndex] = self::resolveStepConfig($grandSubStep, $nested->definition);
+                    $parallelConfigs[$grandSubIndex] = self::resolveStepConfig($grandSubStep, $nested->definition, $mapping);
                 }
 
                 $innerConfigs[$subIndex] = [
@@ -1909,18 +1928,18 @@ final class PipelineBuilder
             }
 
             if ($subStep instanceof NestedPipeline) {
-                $innerConfigs[$subIndex] = self::resolveNestedStepConfigs($subStep);
+                $innerConfigs[$subIndex] = self::resolveNestedStepConfigs($subStep, $mapping);
 
                 continue;
             }
 
             if ($subStep instanceof ConditionalBranch) {
-                $innerConfigs[$subIndex] = self::resolveConditionalBranchStepConfigs($subStep, $nested->definition);
+                $innerConfigs[$subIndex] = self::resolveConditionalBranchStepConfigs($subStep, $nested->definition, $mapping);
 
                 continue;
             }
 
-            $innerConfigs[$subIndex] = self::resolveStepConfig($subStep, $nested->definition);
+            $innerConfigs[$subIndex] = self::resolveStepConfig($subStep, $nested->definition, $mapping);
         }
 
         return [
@@ -1938,14 +1957,19 @@ final class PipelineBuilder
      * Extracted from resolveStepConfigs() so both the flat and nested
      * (parallel-group) code paths share the same resolution.
      *
+     * A `compensation` key is added only when the step does not have the
+     * compensation registered for its class in the mapping, which happens
+     * when the same class is used several times.
+     *
      * @param StepDefinition $step The sub-step to resolve configuration for.
      * @param PipelineDefinition $definition The enclosing definition carrying pipeline-level defaults.
+     * @param array<string, string> $mapping The root pipeline compensation mapping.
      *
-     * @return array{queue: ?string, connection: ?string, sync: bool, retry: ?int, backoff: ?int, timeout: ?int} The fully resolved per-step configuration.
+     * @return array{queue: ?string, connection: ?string, sync: bool, retry: ?int, backoff: ?int, timeout: ?int, compensation?: ?string} The fully resolved per-step configuration.
      */
-    private static function resolveStepConfig(StepDefinition $step, PipelineDefinition $definition): array
+    private static function resolveStepConfig(StepDefinition $step, PipelineDefinition $definition, array $mapping): array
     {
-        return [
+        $config = [
             'queue' => $step->queue ?? $definition->defaultQueue,
             'connection' => $step->connection ?? $definition->defaultConnection,
             'sync' => $step->sync,
@@ -1953,6 +1977,12 @@ final class PipelineBuilder
             'backoff' => $step->backoff ?? $definition->defaultBackoff,
             'timeout' => $step->timeout ?? $definition->defaultTimeout,
         ];
+
+        if ($step->compensationJobClass !== ($mapping[$step->jobClass] ?? null)) {
+            $config['compensation'] = $step->compensationJobClass;
+        }
+
+        return $config;
     }
 
     /**

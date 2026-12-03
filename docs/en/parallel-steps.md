@@ -123,13 +123,16 @@ A parallel group accepts only **flat sub steps** (class string or `StepDefinitio
 
 The reason is the per sub step deep clone of the manifest : these three mechanisms (parallel, nested, branch) each carry cursor and selection invariants that break under N way fan out.
 
-To combine parallel with nested or branch, **wrap the parallel on the outside** or **use a sub pipeline** :
+To combine parallel with nested or branch, **put the parallel group inside a sub pipeline** :
 
 ```php
-// Correct : parallel around a sub pipeline
-JobPipeline::parallel([
-    JobPipeline::nest([StepA::class, StepB::class]),
-    StepC::class,
+// Correct : parallel group inside a sub pipeline
+JobPipeline::make([
+    JobPipeline::nest(JobPipeline::make([
+        StepA::class,
+        JobPipeline::parallel([StepB::class, StepC::class]),
+    ])),
+    StepD::class,
 ]);
 ```
 

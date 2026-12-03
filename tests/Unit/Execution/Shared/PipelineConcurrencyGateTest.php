@@ -89,8 +89,6 @@ it('PipelineConcurrencyGate::release is invoked ONLY from approved call-sites', 
         'src/Execution/Shared/StepInvoker.php',
         'src/Execution/Shared/PipelineEventDispatcher.php',
         'src/Execution/Queued/QueuedCompensationDispatcher.php',
-        'src/Execution/Queued/QueuedConditionalBranchHandler.php',
-        'src/Execution/Queued/QueuedParallelBatchCoordinator.php',
         'src/Testing/RecordingExecutor.php',
         'src/Testing/RecordedPipeline.php',
         'src/Testing/PipelineFake.php',
@@ -109,6 +107,8 @@ it('PipelineConcurrencyGate::release is invoked ONLY from approved call-sites', 
     $approved = [
         'src/PipelineBuilder.php',
         'src/Execution/PipelineStepJob.php',
+        'src/Execution/Queued/QueuedConditionalBranchHandler.php',
+        'src/Execution/Queued/QueuedParallelBatchCoordinator.php',
         'src/Testing/FakePipelineBuilder.php',
     ];
     foreach ($approved as $relative) {

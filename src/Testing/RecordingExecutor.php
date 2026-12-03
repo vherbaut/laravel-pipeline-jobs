@@ -20,8 +20,8 @@ use Vherbaut\LaravelPipelineJobs\Execution\PipelineExecutor;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensationInvoker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepConditionEvaluator;
-use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvocationDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvoker;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepQueueJob;
 use Vherbaut\LaravelPipelineJobs\PipelineDefinition;
 use Vherbaut\LaravelPipelineJobs\StepDefinition;
 
@@ -99,20 +99,38 @@ final class RecordingExecutor implements PipelineExecutor
                         ? $groupConditions['entries']
                         : [];
 
-                    $this->executeNestedPipeline($manifest, $stepIndex, $innerSteps, $innerConditionsEntries);
+                    $this->executeNestedPipeline(
+                        $manifest,
+                        $stepIndex,
+                        $innerSteps,
+                        $innerConditionsEntries,
+                        $manifest->stepConfigs[$stepIndex]['configs'] ?? [],
+                    );
 
                     continue;
                 }
 
                 if ($type === 'branch') {
-                    $this->executeConditionalBranch($manifest, $stepIndex, $stepClass);
+                    $this->executeConditionalBranch(
+                        $manifest,
+                        $stepIndex,
+                        $stepClass,
+                        $manifest->stepConditions[$stepIndex] ?? null,
+                        $manifest->stepConfigs[$stepIndex]['configs'] ?? [],
+                    );
 
                     continue;
                 }
 
                 /** @var array<int, string> $parallelClasses */
                 $parallelClasses = $stepClass['classes'] ?? [];
-                $this->executeParallelGroup($manifest, $stepIndex, $parallelClasses);
+                $this->executeParallelGroup(
+                    $manifest,
+                    $stepIndex,
+                    $parallelClasses,
+                    $manifest->stepConditions[$stepIndex] ?? null,
+                    $manifest->stepConfigs[$stepIndex]['configs'] ?? [],
+                );
 
                 continue;
             }
@@ -137,7 +155,7 @@ final class RecordingExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                StepInvocationDispatcher::call($job, $manifest->context);
+                StepInvoker::invokeWithRetry($job, [], $manifest->context);
 
                 StepInvoker::fireHooks(
                     $manifest->afterEachHooks,
@@ -145,7 +163,7 @@ final class RecordingExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                $manifest->markStepCompleted($stepClass);
+                $manifest->markStepCompleted($stepClass, $manifest->stepConfigs[$stepIndex] ?? null);
 
                 // RecordingExecutor mirrors SyncExecutor
                 // event dispatch so Pipeline::fake()->recording() observes the
@@ -282,14 +300,19 @@ final class RecordingExecutor implements PipelineExecutor
      * @param PipelineManifest $manifest The manifest driving execution state.
      * @param int $groupIndex The outer position of the parallel group.
      * @param array<int, string> $subStepClasses Sub-step class-strings in declaration order.
+     * @param array<string, mixed>|null $groupConditions The condition entry of the group position.
+     * @param array<int, array<string, mixed>> $subConfigs Per-sub-step configurations aligned with $subStepClasses.
      * @return void
      *
      * @throws StepExecutionFailed When a sub-step fails under StopImmediately / StopAndCompensate.
      */
-    private function executeParallelGroup(PipelineManifest $manifest, int $groupIndex, array $subStepClasses): void
-    {
-        $groupConditions = $manifest->stepConditions[$groupIndex] ?? null;
-
+    private function executeParallelGroup(
+        PipelineManifest $manifest,
+        int $groupIndex,
+        array $subStepClasses,
+        ?array $groupConditions,
+        array $subConfigs,
+    ): void {
         /** @var array<int, array{closure: SerializableClosure, negated: bool}|null> $subConditions */
         $subConditions = (is_array($groupConditions) && ($groupConditions['type'] ?? null) === 'parallel')
             ? $groupConditions['entries']
@@ -322,7 +345,7 @@ final class RecordingExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                StepInvocationDispatcher::call($job, $manifest->context);
+                StepInvoker::invokeWithRetry($job, [], $manifest->context);
 
                 StepInvoker::fireHooks(
                     $manifest->afterEachHooks,
@@ -330,7 +353,7 @@ final class RecordingExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                $manifest->markStepCompleted($subStepClass);
+                $manifest->markStepCompleted($subStepClass, $subConfigs[$subIndex] ?? null);
 
                 // Recording-mode parallel sub-steps fire PipelineStepCompleted
                 // with the outer group index.
@@ -450,6 +473,7 @@ final class RecordingExecutor implements PipelineExecutor
      * @param int $groupIndex The outer position of the nested group.
      * @param array<int, string|array<string, mixed>> $innerSteps Inner-step entries in declaration order: class-string, parallel shape, or nested shape.
      * @param array<int, array<string, mixed>|null> $innerConditionsEntries Per-inner-position condition entries aligned with $innerSteps.
+     * @param array<int, array<string, mixed>> $innerConfigsEntries Per-inner-position configurations aligned with $innerSteps.
      * @return void
      *
      * @throws StepExecutionFailed When an inner step fails under StopImmediately / StopAndCompensate.
@@ -459,9 +483,11 @@ final class RecordingExecutor implements PipelineExecutor
         int $groupIndex,
         array $innerSteps,
         array $innerConditionsEntries,
+        array $innerConfigsEntries,
     ): void {
         foreach ($innerSteps as $subIndex => $entry) {
             $conditionEntry = $innerConditionsEntries[$subIndex] ?? null;
+            $configEntry = $innerConfigsEntries[$subIndex] ?? null;
 
             if (is_array($entry)) {
                 $entryType = $entry['type'] ?? null;
@@ -472,7 +498,7 @@ final class RecordingExecutor implements PipelineExecutor
 
                     $savedIndex = $manifest->currentStepIndex;
                     $manifest->currentStepIndex = $groupIndex;
-                    $this->executeParallelGroup($manifest, $groupIndex, $subSubClasses);
+                    $this->executeParallelGroup($manifest, $groupIndex, $subSubClasses, $conditionEntry, $configEntry['configs'] ?? []);
                     // executeParallelGroup advances the outer index; inside a
                     // nested group we do NOT want that. Restore.
                     $manifest->currentStepIndex = $savedIndex;
@@ -489,7 +515,13 @@ final class RecordingExecutor implements PipelineExecutor
                         ? $conditionEntry['entries']
                         : [];
 
-                    $this->executeNestedPipeline($manifest, $groupIndex, $innerInnerSteps, $innerInnerConditions);
+                    $this->executeNestedPipeline(
+                        $manifest,
+                        $groupIndex,
+                        $innerInnerSteps,
+                        $innerInnerConditions,
+                        $configEntry['configs'] ?? [],
+                    );
 
                     continue;
                 }
@@ -497,7 +529,7 @@ final class RecordingExecutor implements PipelineExecutor
                 if ($entryType === 'branch') {
                     $savedIndex = $manifest->currentStepIndex;
                     $manifest->currentStepIndex = $groupIndex;
-                    $this->executeConditionalBranch($manifest, $groupIndex, $entry);
+                    $this->executeConditionalBranch($manifest, $groupIndex, $entry, $conditionEntry, $configEntry['configs'] ?? []);
                     $manifest->currentStepIndex = $savedIndex;
 
                     continue;
@@ -538,7 +570,7 @@ final class RecordingExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                StepInvocationDispatcher::call($job, $manifest->context);
+                StepInvoker::invokeWithRetry($job, [], $manifest->context);
 
                 StepInvoker::fireHooks(
                     $manifest->afterEachHooks,
@@ -546,7 +578,7 @@ final class RecordingExecutor implements PipelineExecutor
                     $manifest->context,
                 );
 
-                $manifest->markStepCompleted($entry);
+                $manifest->markStepCompleted($entry, $configEntry);
 
                 // Recording nested inner flat step fires PipelineStepCompleted
                 // with the top outer group index.
@@ -661,13 +693,20 @@ final class RecordingExecutor implements PipelineExecutor
      * @param PipelineManifest $manifest The manifest driving execution state.
      * @param int $groupIndex The outer position of the branch group.
      * @param array<string, mixed> $branchShape The resolved branch shape at that position.
+     * @param array<string, mixed>|null $branchConditions The condition entry of the branch position.
+     * @param array<string, array<string, mixed>> $branchConfigs Configurations keyed by branch.
      *
      * @return void
      *
      * @throws StepExecutionFailed When the selector throws, returns a non-string, or returns an unknown key.
      */
-    private function executeConditionalBranch(PipelineManifest $manifest, int $groupIndex, array $branchShape): void
-    {
+    private function executeConditionalBranch(
+        PipelineManifest $manifest,
+        int $groupIndex,
+        array $branchShape,
+        ?array $branchConditions,
+        array $branchConfigs,
+    ): void {
         $nestedName = $branchShape['name'] ?? null;
         $branchWrapperLabel = $nestedName !== null ? "ConditionalBranch<{$nestedName}>" : 'ConditionalBranch';
 
@@ -731,12 +770,12 @@ final class RecordingExecutor implements PipelineExecutor
         }
 
         $selectedValue = $branches[$selectedKey];
+        $configEntry = $branchConfigs[$selectedKey] ?? null;
 
         if (is_array($selectedValue) && ($selectedValue['type'] ?? null) === 'nested') {
             /** @var array<int, string|array<string, mixed>> $innerSteps */
             $innerSteps = $selectedValue['steps'] ?? [];
 
-            $branchConditions = $manifest->stepConditions[$groupIndex] ?? null;
             $branchConditionEntry = (is_array($branchConditions) && ($branchConditions['type'] ?? null) === 'branch')
                 ? ($branchConditions['entries'][$selectedKey] ?? null)
                 : null;
@@ -746,7 +785,7 @@ final class RecordingExecutor implements PipelineExecutor
                 ? $branchConditionEntry['entries']
                 : [];
 
-            $this->executeNestedPipeline($manifest, $groupIndex, $innerSteps, $innerConditions);
+            $this->executeNestedPipeline($manifest, $groupIndex, $innerSteps, $innerConditions, $configEntry['configs'] ?? []);
 
             // executeNestedPipeline advanced past the outer; in the top-level branch case that's correct.
             return;
@@ -754,7 +793,6 @@ final class RecordingExecutor implements PipelineExecutor
 
         $selectedClass = $selectedValue;
 
-        $branchConditions = $manifest->stepConditions[$groupIndex] ?? null;
         $branchConditionEntry = (is_array($branchConditions) && ($branchConditions['type'] ?? null) === 'branch')
             ? ($branchConditions['entries'][$selectedKey] ?? null)
             : null;
@@ -799,7 +837,7 @@ final class RecordingExecutor implements PipelineExecutor
                 $manifest->context,
             );
 
-            StepInvocationDispatcher::call($job, $manifest->context);
+            StepInvoker::invokeWithRetry($job, [], $manifest->context);
 
             StepInvoker::fireHooks(
                 $manifest->afterEachHooks,
@@ -807,7 +845,7 @@ final class RecordingExecutor implements PipelineExecutor
                 $manifest->context,
             );
 
-            $manifest->markStepCompleted($selectedClass);
+            $manifest->markStepCompleted($selectedClass, $configEntry);
 
             // Recording selected branch flat step fires PipelineStepCompleted
             // with the branch group's outer index.
@@ -965,18 +1003,12 @@ final class RecordingExecutor implements PipelineExecutor
             return;
         }
 
-        $reversedCompleted = array_reverse($manifest->completedSteps);
         $failureContext = FailureContext::fromManifest($manifest);
 
-        foreach ($reversedCompleted as $completedStep) {
-            if (! isset($manifest->compensationMapping[$completedStep])) {
-                continue;
-            }
-
-            $compensationClass = $manifest->compensationMapping[$completedStep];
-
+        foreach ($manifest->pendingCompensations() as $compensationClass) {
             try {
                 $job = app()->make($compensationClass);
+                $queueJob = StepQueueJob::attachTo($job);
 
                 if ($job instanceof CompensableJob) {
                     CompensationInvoker::invokeCompensate($job, $manifest->context, $failureContext);
@@ -991,6 +1023,8 @@ final class RecordingExecutor implements PipelineExecutor
                     // is OUT OF SCOPE.
                     app()->call([$job, 'handle']);
                 }
+
+                $queueJob?->throwIfInterrupted($compensationClass);
 
                 $this->compensationSteps[] = $compensationClass;
             } catch (Throwable $compensationException) {

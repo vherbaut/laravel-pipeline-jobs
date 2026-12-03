@@ -179,15 +179,14 @@ Aucun hook `onStepFailed` ne se déclenche pour les échecs du sélecteur (le s�
 
 La map de compensation (`compensationMapping`) est construite au build time par fusion de **toutes les branches**. Au runtime, seule une branche tourne, mais la map inclut les compensations de toutes les alternatives.
 
-Cas edge à connaître : si deux branches déclarent la **même classe** de job avec des compensations **différentes**, `array_merge` applique la sémantique "dernière déclarée gagne". Si la première branche tourne et échoue sous `StopAndCompensate`, la compensation invoquée est celle de la **dernière** branche déclarée, pas celle de la branche exécutée.
+La même classe de job peut apparaître dans plusieurs branches avec des compensations différentes. La compensation exécutée est celle déclarée sur la branche exécutée.
 
 ```php
-// À éviter : FooJob avec deux compensations différentes selon la branche.
 Step::branch(fn ($ctx) => $ctx->path, [
     'a' => Step::make(FooJob::class)->withCompensation(CompensateA::class),
     'b' => Step::make(FooJob::class)->withCompensation(CompensateB::class),
 ]);
-// Si la branche 'a' tourne et échoue, CompensateB est invoquée (map["FooJob"] = CompensateB::class).
+// Si la branche 'a' tourne et qu'une étape suivante échoue, CompensateA est invoquée.
 ```
 
 La parade est d'utiliser des classes de job **distinctes** par branche (chacune avec sa compensation appropriée) ou d'accepter la sémantique documentée.

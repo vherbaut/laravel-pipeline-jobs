@@ -55,6 +55,20 @@ class Pipeline extends Facade
     }
 
     /**
+     * Get the fake currently replacing the pipeline entry point.
+     *
+     * @internal
+     *
+     * @return PipelineFake|null The active fake, or null outside of faked tests.
+     */
+    public static function activeFake(): ?PipelineFake
+    {
+        $instance = static::$resolvedInstance[static::getFacadeAccessor()] ?? null;
+
+        return $instance instanceof PipelineFake ? $instance : null;
+    }
+
+    /**
      * Get the registered name of the component.
      *
      * @return string

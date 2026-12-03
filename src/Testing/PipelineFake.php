@@ -113,7 +113,7 @@ class PipelineFake
             $builder->send($send);
         }
 
-        $builder->run();
+        $builder->toListener();
     }
 
     /**

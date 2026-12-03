@@ -25,11 +25,9 @@ final class StepInvoker
     /**
      * Invoke a step job through the strategy-aware dispatcher with an in-process retry loop.
      *
-     * Fast path when the config declares no retry (null or 0): calls
-     * `StepInvocationDispatcher::call($job, $context)` once and returns.
-     * Retry path runs up to `retry + 1` attempts with `sleep($backoff)`
-     * between non-final attempts. The final attempt's exception propagates
-     * to the caller.
+     * Runs up to `retry + 1` attempts with `sleep($backoff)` between
+     * non-final attempts. The final attempt's exception propagates to the
+     * caller. A step that calls `fail()` or `release()` is not retried.
      *
      * The dispatcher routes the call to one of three contracts based on the
      * resolved class shape (default `handle()`, middleware `handle($passable,
@@ -45,29 +43,22 @@ final class StepInvoker
      * @param PipelineContext|null $context The live pipeline context routed to middleware-shape and Action-shape steps; null when the pipeline was dispatched without ->send().
      * @return void
      *
-     * @throws Throwable The final attempt's exception when the retry loop exhausts.
+     * @throws Throwable The final attempt's exception when the retry loop exhausts, or the failure requested through `fail()` or `release()`.
      */
     public static function invokeWithRetry(object $job, array $config, ?PipelineContext $context = null): void
     {
-        $retry = $config['retry'] ?? null;
-
-        if ($retry === null || $retry === 0) {
-            StepInvocationDispatcher::call($job, $context);
-
-            return;
-        }
-
+        $maxAttempts = ($config['retry'] ?? 0) + 1;
         $backoff = $config['backoff'] ?? 0;
-        $maxAttempts = $retry + 1;
         $attempt = 0;
 
         while (true) {
             $attempt++;
+            $queueJob = StepQueueJob::attachTo($job);
 
             try {
                 StepInvocationDispatcher::call($job, $context);
 
-                return;
+                break;
             } catch (Throwable $exception) {
                 if ($attempt >= $maxAttempts) {
                     throw $exception;
@@ -78,6 +69,8 @@ final class StepInvoker
                 }
             }
         }
+
+        $queueJob?->throwIfInterrupted($job::class);
     }
 
     /**
