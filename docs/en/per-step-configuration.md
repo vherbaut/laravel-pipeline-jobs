@@ -138,6 +138,8 @@ All per-step configuration methods throw `InvalidPipelineDefinition` on invalid 
 
 The "must be called after at least one step" constraint exists because per-step methods modify the last added step. Calling them on an empty builder raises a clear error pointing to the corresponding `default*()` method.
 
+The same constraints apply to the `Step::make()` mutators of the array API (`Step::make(Job::class)->onQueue('')` throws the same `InvalidPipelineDefinition`, with the same message, as `->step(Job::class)->onQueue('')`). The error is raised when the `StepDefinition` is built, before the pipeline runs.
+
 ## Complete Example
 
 A realistic order-fulfillment pipeline mixing every per-step configuration knob:

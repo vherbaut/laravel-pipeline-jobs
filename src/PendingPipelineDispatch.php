@@ -85,14 +85,14 @@ class PendingPipelineDispatch
      *
      * The union type accepts both the production PipelineBuilder and the
      * FakePipelineBuilder used under Pipeline::fake(); the fake duplicates the
-     * fluent surface so the wrapper works identically in test contexts. The
-     * property is readonly to enforce the invariant that the builder reference
-     * cannot be swapped mid-chain — mutation happens THROUGH the wrapper's
-     * proxy methods, which call into the builder.
+     * fluent surface so the wrapper works identically in test contexts.
+     * Mutation happens THROUGH the wrapper's proxy methods, which call into
+     * the builder. reverse() is the only proxy that swaps the reference,
+     * because the builder's reverse() returns a new builder.
      *
      * @param PipelineBuilder|FakePipelineBuilder $builder The underlying builder whose fluent surface this wrapper proxies.
      */
-    public function __construct(private readonly PipelineBuilder|FakePipelineBuilder $builder) {}
+    public function __construct(private PipelineBuilder|FakePipelineBuilder $builder) {}
 
     /**
      * Execute the wrapped builder's run() exactly once when the wrapper goes out of scope.
@@ -140,7 +140,7 @@ class PendingPipelineDispatch
     /**
      * Disable cloning: the wrapper's auto-run contract is not clone-safe.
      *
-     * A cloned wrapper would inherit the same readonly builder reference but
+     * A cloned wrapper would inherit the same builder reference but
      * reset $hasRun to false on the clone semantics, causing two destructors
      * to invoke $this->builder->run() on the same underlying builder. Rather
      * than silently double-dispatch, this hook cancels the clone so its
@@ -604,6 +604,24 @@ class PendingPipelineDispatch
     public function shouldBeQueued(): static
     {
         $this->builder->shouldBeQueued();
+
+        return $this;
+    }
+
+    /**
+     * Proxies PipelineBuilder::reverse() and returns the wrapper for chainability.
+     *
+     * The builder's reverse() returns a new builder with the outer steps
+     * declared so far in reverse order; the wrapper keeps that new builder
+     * and runs it when it goes out of scope. Steps added after reverse() are
+     * appended after the reversed ones, as on the builder. See
+     * {@see PipelineBuilder::reverse()} for full semantics.
+     *
+     * @return static
+     */
+    public function reverse(): static
+    {
+        $this->builder = $this->builder->reverse();
 
         return $this;
     }

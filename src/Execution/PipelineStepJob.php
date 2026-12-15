@@ -25,6 +25,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Execution\Queued\QueuedCompensationDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Queued\QueuedConditionalBranchHandler;
 use Vherbaut\LaravelPipelineJobs\Execution\Queued\QueuedParallelBatchCoordinator;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineConcurrencyGate;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepConditionEvaluator;
@@ -178,6 +179,10 @@ final class PipelineStepJob implements ShouldQueue
      */
     public function handle(): void
     {
+        if (CompensatedRunMarker::skipsReplay($this->manifest->pipelineId, self::class)) {
+            return;
+        }
+
         self::$startedWrappers++;
 
         // Cursor-aware position resolution. When the manifest's
@@ -454,6 +459,7 @@ final class PipelineStepJob implements ShouldQueue
 
             if ($exception instanceof ContextSerializationFailed) {
                 SyncCompensationRunner::run($this->manifest);
+                CompensatedRunMarker::mark($this->manifest->pipelineId);
             } else {
                 QueuedCompensationDispatcher::dispatchChain($this->manifest);
             }

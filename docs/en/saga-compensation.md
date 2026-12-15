@@ -41,6 +41,8 @@ Every pipeline declares how failures are handled via `onFailure(FailStrategy)`. 
 4. `CancelShipment` is **not** called because `CreateShipment` never completed.
 5. The original step exception is rethrown as `StepExecutionFailed` once the chain finishes (best effort in sync mode, the chain halts on first throwing compensation in queued mode).
 
+**Replaying a compensated run.** In queued mode the failed step job lands in `failed_jobs`. Once its run has been compensated, replaying that job with `queue:retry` (including `queue:retry all`) does nothing: the job logs `Pipeline job skipped: the run was already compensated` and completes, so the saga is never half rolled back and half applied. The package records the compensated runs in the default cache store for 7 days. A job replayed after that delay, or with a cache store that was flushed in the meantime, runs again, so clean `failed_jobs` of compensated runs rather than replaying them blindly. Runs that failed under `StopImmediately` are not concerned: replaying their failed step resumes the run, as before.
+
 ## How SkipAndContinue Works
 
 `SkipAndContinue` is useful for tolerant pipelines where a failing step should not abort the whole run. When a step throws:

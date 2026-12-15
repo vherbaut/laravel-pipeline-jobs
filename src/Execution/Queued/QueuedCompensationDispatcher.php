@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Execution\CompensationStepJob;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
 
 /**
  * Queued compensation chain dispatcher.
@@ -57,6 +58,10 @@ final class QueuedCompensationDispatcher
 
         try {
             Bus::chain($chain)->dispatch();
+
+            // A forward job of this run replayed later (queue:retry) must
+            // not resume a saga whose compensation is under way.
+            CompensatedRunMarker::mark($manifest->pipelineId);
         } catch (Throwable $dispatchException) {
             // A failure to dispatch the compensation chain (queue driver
             // unavailable, serialization failure) must not mask the original

@@ -138,6 +138,8 @@ Toutes les méthodes de configuration par étape lèvent `InvalidPipelineDefinit
 
 La contrainte "doit être appelée après au moins une étape" existe parce que les méthodes par étape modifient la dernière étape ajoutée. Les appeler sur un builder vide lève une erreur explicite pointant vers la méthode `default*()` correspondante.
 
+Les mêmes contraintes s'appliquent aux mutateurs `Step::make()` de l'API array (`Step::make(Job::class)->onQueue('')` lève la même `InvalidPipelineDefinition`, avec le même message, que `->step(Job::class)->onQueue('')`). L'erreur est levée à la construction du `StepDefinition`, avant l'exécution du pipeline.
+
 ## Exemple complet
 
 Un pipeline réaliste de traitement de commande mélangeant toutes les fonctionnalités de l'épic 7 :

@@ -12,6 +12,7 @@ use Vherbaut\LaravelPipelineJobs\Events\PipelineCompleted;
 use Vherbaut\LaravelPipelineJobs\Events\PipelineStepCompleted;
 use Vherbaut\LaravelPipelineJobs\Events\PipelineStepFailed;
 use Vherbaut\LaravelPipelineJobs\Exceptions\PipelineThrottled;
+use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvocationDispatcher;
 use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
 use Vherbaut\LaravelPipelineJobs\JobPipeline;
@@ -185,23 +186,24 @@ it('returns null in fake mode even when ->return() is registered (no execution h
     Pipeline::assertPipelineRanWith([IncrementCountJob::class]);
 });
 
-it('skips the return closure in recording mode when a step fails and returns null', function (): void {
+it('skips the return closure in recording mode when a step fails and rethrows the failure', function (): void {
     Pipeline::fake()->recording();
 
     $closureCallCount = 0;
 
-    $result = Pipeline::make([IncrementCountJob::class, FailingJob::class])
-        ->send(new SimpleContext)
-        ->return(function ($ctx) use (&$closureCallCount): int {
-            $closureCallCount++;
+    // Parity with PipelineBuilder::run(): a step failure throws before ->return() fires.
+    expect(function () use (&$closureCallCount): void {
+        Pipeline::make([IncrementCountJob::class, FailingJob::class])
+            ->send(new SimpleContext)
+            ->return(function ($ctx) use (&$closureCallCount): int {
+                $closureCallCount++;
 
-            return $ctx instanceof SimpleContext ? $ctx->count * 10 : -1;
-        })
-        ->run();
+                return $ctx instanceof SimpleContext ? $ctx->count * 10 : -1;
+            })
+            ->run();
+    })->toThrow(StepExecutionFailed::class);
 
-    // Parity with PipelineBuilder::run(): a step failure aborts before ->return() fires.
-    expect($result)->toBeNull()
-        ->and($closureCallCount)->toBe(0);
+    expect($closureCallCount)->toBe(0);
 
     Pipeline::assertStepExecuted(IncrementCountJob::class);
     Pipeline::assertStepNotExecuted(FailingJob::class);
@@ -869,9 +871,9 @@ it('Pipeline::fake()->recording() rateLimit() ACTIVELY gates via the real RateLi
     RateLimiter::clear('k');
     Pipeline::fake()->recording();
 
-    Pipeline::make([FakeJobA::class])->rateLimit('k', 1, 60)->run();
+    Pipeline::make([TrackExecutionJobA::class])->rateLimit('k', 1, 60)->run();
 
-    expect(static fn () => Pipeline::make([FakeJobA::class])->rateLimit('k', 1, 60)->run())
+    expect(static fn () => Pipeline::make([TrackExecutionJobA::class])->rateLimit('k', 1, 60)->run())
         ->toThrow(PipelineThrottled::class);
 
     RateLimiter::clear('k');
@@ -881,7 +883,7 @@ it('Pipeline::fake()->recording() maxConcurrent() ACTIVELY gates and releases on
     Cache::flush();
     Pipeline::fake()->recording();
 
-    Pipeline::make([FakeJobA::class])->maxConcurrent('k', 2)->run();
+    Pipeline::make([TrackExecutionJobA::class])->maxConcurrent('k', 2)->run();
 
     expect(Cache::get('pipeline:concurrent:k'))->toBe(0);
 });

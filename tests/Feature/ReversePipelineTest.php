@@ -7,6 +7,7 @@ use Vherbaut\LaravelPipelineJobs\ConditionalBranch;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Execution\PipelineStepJob;
+use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
 use Vherbaut\LaravelPipelineJobs\JobPipeline;
 use Vherbaut\LaravelPipelineJobs\NestedPipeline;
 use Vherbaut\LaravelPipelineJobs\ParallelStepGroup;
@@ -433,4 +434,37 @@ it('parity: forward vs reversed pipeline under StopAndCompensate yields compensa
     // follows the CHOSEN execution order, not the declaration order.
     expect($forwardCompensationChain)->toBe([CompensateJobB::class, CompensateJobA::class])
         ->and($reversedCompensationChain)->toBe([CompensateJobB::class, CompensateJobA::class]);
+});
+
+// The dispatch wrapper proxies reverse() like every other
+// non terminal builder method.
+
+dataset('reversed dispatches', [
+    'array API' => [fn () => Pipeline::dispatch([TrackExecutionJobA::class, TrackExecutionJobB::class])->reverse()],
+    'fluent API' => [fn () => Pipeline::dispatch()->step(TrackExecutionJobA::class)->step(TrackExecutionJobB::class)->reverse()],
+]);
+
+it('runs a reversed dispatch in reverse order', function (Closure $dispatch): void {
+    $dispatch();
+
+    expect(TrackExecutionJob::$executionOrder)->toBe([TrackExecutionJobB::class, TrackExecutionJobA::class]);
+})->with('reversed dispatches');
+
+it('records a reversed dispatch in reverse order under Pipeline::fake()->recording()', function (Closure $dispatch): void {
+    Pipeline::fake()->recording();
+
+    $dispatch();
+
+    Pipeline::assertStepsExecutedInOrder([TrackExecutionJobB::class, TrackExecutionJobA::class]);
+})->with('reversed dispatches');
+
+it('queues a reversed dispatch starting with the last declared step', function (): void {
+    Bus::fake();
+
+    Pipeline::dispatch([TrackExecutionJobA::class, TrackExecutionJobB::class])->reverse()->shouldBeQueued();
+
+    Bus::assertDispatched(PipelineStepJob::class, fn (PipelineStepJob $job): bool => $job->manifest->stepClasses === [
+        TrackExecutionJobB::class,
+        TrackExecutionJobA::class,
+    ]);
 });

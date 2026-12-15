@@ -771,11 +771,13 @@ final class FakePipelineBuilder
      * and the list of completed steps alongside the definition. The registered
      * return closure (if any) is applied to the final context and its result
      * is returned, matching PipelineBuilder::run() semantics. When a step
-     * fails, compensation metadata is recorded and run() returns null; the
-     * return closure is NOT invoked, mirroring the real builder's contract
-     * (callbacks never see aborted runs).
+     * fails, compensation metadata is recorded and StepExecutionFailed is
+     * rethrown, as PipelineBuilder::run() does; the return closure is NOT
+     * invoked.
      *
-     * @return mixed The return-closure result when ->return() is registered AND recording mode completed successfully; the final PipelineContext (or null) in recording mode without a callback; always null in fake (non-recording) mode or when a step fails in recording mode.
+     * @return mixed The return-closure result when ->return() is registered AND recording mode completed successfully; the final PipelineContext (or null) in recording mode without a callback; always null in fake (non-recording) mode.
+     *
+     * @throws StepExecutionFailed When a step fails in recording mode; the trace is recorded first.
      */
     public function run(): mixed
     {
@@ -790,16 +792,15 @@ final class FakePipelineBuilder
      * @param PipelineDefinition $definition The pipeline definition to record.
      * @param PipelineContext|null $resolvedContext The resolved pipeline context.
      * @return mixed The value documented on run().
+     *
+     * @throws StepExecutionFailed When a step fails in recording mode; the trace is recorded first.
      */
     public function record(PipelineDefinition $definition, ?PipelineContext $resolvedContext): mixed
     {
         if ($this->fake->isRecording()) {
-            try {
-                $finalContext = $this->executeWithRecording($definition, $resolvedContext);
-            } catch (StepExecutionFailed) {
-                // Parity with PipelineBuilder::run(): step failure aborts before ->return() fires.
-                return null;
-            }
+            // A failing step throws StepExecutionFailed out of run(), as in
+            // production; the trace is recorded before the exception leaves.
+            $finalContext = $this->executeWithRecording($definition, $resolvedContext);
 
             if ($this->returnCallback !== null) {
                 return ($this->returnCallback)($finalContext);

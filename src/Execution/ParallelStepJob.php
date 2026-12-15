@@ -16,6 +16,7 @@ use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionProperty;
 use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepConditionEvaluator;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvoker;
 use Vherbaut\LaravelPipelineJobs\StepDefinition;
@@ -183,6 +184,10 @@ final class ParallelStepJob implements ShouldQueue
      */
     public function handle(): void
     {
+        if (CompensatedRunMarker::skipsReplay($this->manifest->pipelineId, $this->stepClass)) {
+            return;
+        }
+
         try {
             if ($this->shouldSkipSubStep()) {
                 return;

@@ -23,6 +23,8 @@ $forward->reverse()->send(new OrderContext(order: $order))->run();
 
 `reverse()` returns a **new** `PipelineBuilder` instance. The original builder is untouched so you can keep both variants side by side.
 
+`reverse()` is also available on the dispatch wrapper: `Pipeline::dispatch([StepA::class, StepB::class])->reverse()` runs `StepB` then `StepA`. The wrapper keeps the reversed builder and runs it when it goes out of scope.
+
 ## What is reversed
 
 Only the **outer positions** of the pipeline definition flip. Inner structures (parallel groups, nested pipelines, conditional branches) are preserved **as is**.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
+use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
 use Vherbaut\LaravelPipelineJobs\PipelineBuilder;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
@@ -106,12 +107,13 @@ it('records context mutations from a trait-using step under Pipeline::fake()->re
 it('compensation job sees forward-step mutations through pipelineContext()', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(EnrichContextJob::class)->compensateWith(CompensateJobA::class)
         ->step(FailingJob::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertCompensationWasTriggered();
     Pipeline::assertCompensationRan(CompensateJobA::class);

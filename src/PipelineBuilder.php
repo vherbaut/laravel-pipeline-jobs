@@ -412,9 +412,7 @@ final class PipelineBuilder
      */
     public function onQueue(string $queue): static
     {
-        if ($queue === '') {
-            throw new InvalidPipelineDefinition('Queue name passed to onQueue() cannot be empty.');
-        }
+        StepConfigRules::queue($queue);
 
         $last = $this->requireLastIsStep(__FUNCTION__);
         $this->steps[] = $last->onQueue($queue);
@@ -436,9 +434,7 @@ final class PipelineBuilder
      */
     public function onConnection(string $connection): static
     {
-        if ($connection === '') {
-            throw new InvalidPipelineDefinition('Connection name passed to onConnection() cannot be empty.');
-        }
+        StepConfigRules::connection($connection);
 
         $last = $this->requireLastIsStep(__FUNCTION__);
         $this->steps[] = $last->onConnection($connection);
@@ -489,9 +485,7 @@ final class PipelineBuilder
      */
     public function retry(int $retry): static
     {
-        if ($retry < 0) {
-            throw new InvalidPipelineDefinition('retry must be a non-negative integer, got '.$retry.'.');
-        }
+        StepConfigRules::retry($retry);
 
         $last = $this->requireLastIsStep(__FUNCTION__);
         $this->steps[] = $last->retry($retry);
@@ -515,9 +509,7 @@ final class PipelineBuilder
      */
     public function backoff(int $backoff): static
     {
-        if ($backoff < 0) {
-            throw new InvalidPipelineDefinition('backoff must be a non-negative integer, got '.$backoff.'.');
-        }
+        StepConfigRules::backoff($backoff);
 
         $last = $this->requireLastIsStep(__FUNCTION__);
         $this->steps[] = $last->backoff($backoff);
@@ -543,9 +535,7 @@ final class PipelineBuilder
      */
     public function timeout(int $timeout): static
     {
-        if ($timeout < 1) {
-            throw new InvalidPipelineDefinition('timeout must be a positive integer (>= 1), got '.$timeout.'.');
-        }
+        StepConfigRules::timeout($timeout);
 
         $last = $this->requireLastIsStep(__FUNCTION__);
         $this->steps[] = $last->timeout($timeout);
@@ -569,9 +559,7 @@ final class PipelineBuilder
      */
     public function defaultQueue(string $queue): static
     {
-        if ($queue === '') {
-            throw new InvalidPipelineDefinition('Queue name passed to defaultQueue() cannot be empty.');
-        }
+        StepConfigRules::queue($queue, 'defaultQueue');
 
         $this->defaultQueue = $queue;
 
@@ -594,9 +582,7 @@ final class PipelineBuilder
      */
     public function defaultConnection(string $connection): static
     {
-        if ($connection === '') {
-            throw new InvalidPipelineDefinition('Connection name passed to defaultConnection() cannot be empty.');
-        }
+        StepConfigRules::connection($connection, 'defaultConnection');
 
         $this->defaultConnection = $connection;
 
@@ -619,9 +605,7 @@ final class PipelineBuilder
      */
     public function defaultRetry(int $retry): static
     {
-        if ($retry < 0) {
-            throw new InvalidPipelineDefinition('retry must be a non-negative integer, got '.$retry.'.');
-        }
+        StepConfigRules::retry($retry);
 
         $this->defaultRetry = $retry;
 
@@ -644,9 +628,7 @@ final class PipelineBuilder
      */
     public function defaultBackoff(int $backoff): static
     {
-        if ($backoff < 0) {
-            throw new InvalidPipelineDefinition('backoff must be a non-negative integer, got '.$backoff.'.');
-        }
+        StepConfigRules::backoff($backoff);
 
         $this->defaultBackoff = $backoff;
 
@@ -669,9 +651,7 @@ final class PipelineBuilder
      */
     public function defaultTimeout(int $timeout): static
     {
-        if ($timeout < 1) {
-            throw new InvalidPipelineDefinition('timeout must be a positive integer (>= 1), got '.$timeout.'.');
-        }
+        StepConfigRules::timeout($timeout);
 
         $this->defaultTimeout = $timeout;
 

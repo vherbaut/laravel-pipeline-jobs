@@ -41,6 +41,8 @@ Recording mode goes further: it actually executes your pipeline steps (synchrono
 
 Enable recording mode by calling `recording()` on the fake.
 
+A failing step behaves as in production: `run()` (and a recorded listener) throws `StepExecutionFailed`, so your application code goes down the same failure path under test. The trace is recorded before the exception leaves, so step and compensation assertions still work after you catch it.
+
 ```php
 it('executes all order steps and updates context', function () {
     $fake = Pipeline::fake()->recording();

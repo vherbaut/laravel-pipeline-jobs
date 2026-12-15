@@ -278,22 +278,24 @@ it('treats a throwing afterEach as a step failure and does not markStepCompleted
 
     // Pipeline::fake()->recording() routes through RecordingExecutor, which
     // pushes to executedSteps AFTER markStepCompleted (AC #10 parity with
-    // SyncExecutor). The fake swallows the thrown StepExecutionFailed and
-    // returns null, but records the pipeline state so we can inspect
-    // executedSteps. A throwing afterEach must leave executedSteps empty
-    // for the current step, proving AC #6 load-bearing semantic: the step
-    // was NOT marked completed even though handle() ran.
+    // SyncExecutor). The fake records the pipeline state before rethrowing
+    // StepExecutionFailed, so we can inspect executedSteps. A throwing
+    // afterEach must leave executedSteps empty for the current step,
+    // proving AC #6 load-bearing semantic: the step was NOT marked
+    // completed even though handle() ran.
     Pipeline::fake()->recording();
 
-    Pipeline::make([TrackExecutionJobA::class])
-        ->afterEach(function (): void {
-            throw new RuntimeException('after-boom');
-        })
-        ->onStepFailed(function (StepDefinition $step, ?PipelineContext $ctx, Throwable $e) use (&$caughtExceptions): void {
-            $caughtExceptions[] = $e->getMessage();
-        })
-        ->send(new SimpleContext)
-        ->run();
+    expect(function () use (&$caughtExceptions): void {
+        Pipeline::make([TrackExecutionJobA::class])
+            ->afterEach(function (): void {
+                throw new RuntimeException('after-boom');
+            })
+            ->onStepFailed(function (StepDefinition $step, ?PipelineContext $ctx, Throwable $e) use (&$caughtExceptions): void {
+                $caughtExceptions[] = $e->getMessage();
+            })
+            ->send(new SimpleContext)
+            ->run();
+    })->toThrow(StepExecutionFailed::class);
 
     $recorded = Pipeline::recordedPipelines()[0] ?? null;
 

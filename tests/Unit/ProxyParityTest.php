@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
+use Vherbaut\LaravelPipelineJobs\JobPipeline;
 use Vherbaut\LaravelPipelineJobs\PendingPipelineDispatch;
 use Vherbaut\LaravelPipelineJobs\PipelineBuilder;
+use Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder;
+use Vherbaut\LaravelPipelineJobs\Testing\PipelineFake;
 
 /**
  * Reflection-based parity test ensuring PendingPipelineDispatch exposes every
@@ -22,7 +26,6 @@ const DISPATCH_PROXY_EXCLUDED_BUILDER_METHODS = [
     'toListener',   // listen() is the registration verb (AC #7)
     'return',       // dispatch() discards the return value (AC #6)
     'getContext',   // context inspection belongs on a retained builder (AC #7)
-    'reverse',      // reverse() returns a NEW PipelineBuilder, incompatible with PendingPipelineDispatch's private readonly builder reference (Story 9.2 AC #13)
 ];
 
 /** Non-proxy methods on PendingPipelineDispatch (lifecycle + control, not mirrored from the builder). */
@@ -68,8 +71,12 @@ it('PendingPipelineDispatch does NOT expose any of the excluded terminal builder
     }
 });
 
-it('PendingPipelineDispatch does NOT expose reverse() because reverse returns a NEW PipelineBuilder (Story 9.2 AC #13)', function (): void {
-    expect(method_exists(PendingPipelineDispatch::class, 'reverse'))->toBeFalse();
+it('PendingPipelineDispatch proxies reverse() and keeps returning the wrapper', function (): void {
+    $wrapper = new PendingPipelineDispatch(new PipelineBuilder);
+    $returned = $wrapper->reverse();
+    $wrapper->cancel();
+
+    expect($returned)->toBe($wrapper);
 });
 
 it('every PendingPipelineDispatch public method is either a proxy or a declared non-proxy', function (): void {
@@ -93,4 +100,63 @@ it('every PendingPipelineDispatch public method is either a proxy or a declared 
         .'Declare the intent explicitly to avoid drift.',
         implode(', ', $unknown),
     ));
+});
+
+// The fake builder and the facade must expose the same surface as
+// the production classes, so a method added on one side cannot be forgotten
+// on the other.
+
+/** Public methods of FakePipelineBuilder that have no PipelineBuilder counterpart. */
+const FAKE_BUILDER_ONLY_METHODS = [
+    'record',   // @internal entry point used by the listener and dispatch paths under a fake
+];
+
+/** Public methods of the facade roots that are not reachable or not meant to be called through the facade. */
+const FACADE_UNTAGGED_METHODS = [
+    'recordPipeline', // called by FakePipelineBuilder, not by test code
+];
+
+/**
+ * List the public instance method names of a class.
+ *
+ * @param class-string $class
+ * @return array<int, string>
+ */
+function publicInstanceMethods(string $class): array
+{
+    return collect((new ReflectionClass($class))->getMethods(ReflectionMethod::IS_PUBLIC))
+        ->reject(fn (ReflectionMethod $m) => $m->isStatic() || str_starts_with($m->getName(), '__'))
+        ->map(fn (ReflectionMethod $m) => $m->getName())
+        ->sort()
+        ->values()
+        ->all();
+}
+
+it('FakePipelineBuilder exposes exactly the public surface of PipelineBuilder', function (): void {
+    $builder = publicInstanceMethods(PipelineBuilder::class);
+    $fake = array_values(array_diff(publicInstanceMethods(FakePipelineBuilder::class), FAKE_BUILDER_ONLY_METHODS));
+
+    expect(array_values(array_diff($builder, $fake)))->toBe([], 'Missing on FakePipelineBuilder.')
+        ->and(array_values(array_diff($fake, $builder)))->toBe([], 'Extra on FakePipelineBuilder.');
+});
+
+it('the Pipeline facade declares an @method tag for every public method of its roots', function (): void {
+    $facade = new ReflectionClass(Pipeline::class);
+    preg_match_all('/@method\s+static\s+.*?\s(\w+)\(/', (string) $facade->getDocComment(), $matches);
+    $tagged = $matches[1];
+    $declared = collect($facade->getMethods(ReflectionMethod::IS_PUBLIC))
+        ->filter(fn (ReflectionMethod $m) => $m->getDeclaringClass()->getName() === Pipeline::class)
+        ->map(fn (ReflectionMethod $m) => $m->getName())
+        ->all();
+
+    $rootMethods = collect((new ReflectionClass(JobPipeline::class))->getMethods(ReflectionMethod::IS_PUBLIC))
+        ->map(fn (ReflectionMethod $m) => $m->getName())
+        ->merge(publicInstanceMethods(PipelineFake::class))
+        ->unique()
+        ->reject(fn (string $name) => in_array($name, FACADE_UNTAGGED_METHODS, true) || in_array($name, $declared, true))
+        ->values()
+        ->all();
+
+    expect(array_values(array_diff($rootMethods, $tagged)))->toBe([], 'Missing @method tags on the Pipeline facade.')
+        ->and(array_values(array_diff($tagged, $rootMethods)))->toBe([], '@method tags without a matching method.');
 });

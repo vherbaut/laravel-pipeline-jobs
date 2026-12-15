@@ -41,6 +41,8 @@ Tout pipeline déclare sa gestion des échecs via `onFailure(FailStrategy)`. Le 
 4. `CancelShipment` n'est **pas** appelé car `CreateShipment` n'a jamais été complété.
 5. L'exception d'origine est relancée sous forme de `StepExecutionFailed` une fois la chaîne terminée (best effort en synchrone, la chaîne s'arrête à la première compensation qui lève en queued).
 
+**Rejouer une exécution compensée.** En mode queue, le job de l'étape en échec arrive dans `failed_jobs`. Une fois son exécution compensée, rejouer ce job avec `queue:retry` (y compris `queue:retry all`) ne fait rien : le job journalise `Pipeline job skipped: the run was already compensated` et se termine, si bien que la saga n'est jamais à moitié annulée et à moitié appliquée. Le package enregistre les exécutions compensées dans le store de cache par défaut pendant 7 jours. Un job rejoué après ce délai, ou avec un store de cache vidé entre temps, s'exécute de nouveau : nettoyez donc les `failed_jobs` des exécutions compensées plutôt que de les rejouer à l'aveugle. Les exécutions en échec sous `StopImmediately` ne sont pas concernées : rejouer leur étape en échec reprend l'exécution, comme avant.
+
 ## Comment SkipAndContinue fonctionne
 
 `SkipAndContinue` est utile pour les pipelines tolérants où l'échec d'une étape ne doit pas interrompre toute l'exécution. Quand une étape lève :
