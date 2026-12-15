@@ -11,6 +11,7 @@ use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
+use Vherbaut\LaravelPipelineJobs\Execution\ParallelContextMerger;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepConditionEvaluator;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvoker;
@@ -105,7 +106,15 @@ final class SyncParallelGroupRunner
     ): void {
         $defaultConfig = ['queue' => null, 'connection' => null, 'sync' => false, 'retry' => null, 'backoff' => null, 'timeout' => null];
 
+        // Each sub-step runs on its own deep copy of the context, then the
+        // copies are merged like the queued fan-in does, so both modes
+        // share one semantics.
+        $baseline = $manifest->context;
+        $finalContexts = [];
+
         foreach ($subStepClasses as $subIndex => $subStepClass) {
+            $manifest->context = $baseline;
+
             // Evaluate the sub-step condition OUTSIDE the outer try so a
             // throwing condition closure is not misattributed to the
             // sub-step's handle() via the sub-step catch block (the sub-step
@@ -128,6 +137,8 @@ final class SyncParallelGroupRunner
             }
 
             try {
+                $manifest->context = ParallelContextMerger::isolate($baseline);
+
                 $job = app()->make($subStepClass);
 
                 if (property_exists($job, 'pipelineManifest')) {
@@ -150,6 +161,7 @@ final class SyncParallelGroupRunner
                 );
 
                 $manifest->markStepCompleted($subStepClass, $subConfigs[$subIndex] ?? null);
+                $finalContexts[$subIndex] = $manifest->context;
 
                 // Each parallel sub-step fires PipelineStepCompleted
                 // with $stepIndex = the outer group index so listeners
@@ -180,6 +192,8 @@ final class SyncParallelGroupRunner
                         $subException,
                     );
                 } catch (Throwable $hookException) {
+                    $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
+
                     throw StepExecutionFailed::forStep(
                         $manifest->pipelineId,
                         $manifest->currentStepIndex,
@@ -201,6 +215,11 @@ final class SyncParallelGroupRunner
 
                     continue;
                 }
+
+                // Terminal failure: the failing sub-step's copy is discarded,
+                // what the sub-steps that succeeded so far wrote is kept. The
+                // baseline stays pristine until an exit of the group.
+                $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
 
                 if ($manifest->failStrategy === FailStrategy::StopAndCompensate) {
                     // Wrap the compensation chain so a throwing compensation
@@ -265,5 +284,7 @@ final class SyncParallelGroupRunner
                 );
             }
         }
+
+        $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
     }
 }

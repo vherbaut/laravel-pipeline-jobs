@@ -89,15 +89,24 @@ The package stores the context as a serialized string and unserializes it itself
 
 ## Context merging
 
-Each sub step in a group receives a **deep copy** of the context at fan out time. They can freely mutate their own snapshot without stepping on each other. Once all sub steps finish, the snapshots are **merged** into the outer context by `ParallelContextMerger`.
+Each sub step in a group receives a **deep copy** of the context at fan out time. They can freely mutate their own snapshot without stepping on each other: no sub step sees what a sibling wrote, in sync mode as in queued mode. Once all sub steps finish, the snapshots are **merged** into the outer context by `ParallelContextMerger`, with the same rules in both modes.
 
-Merge rules (priority order) :
+The merge compares each snapshot with the context as it was before the group, and only applies what a sub step changed. Sub steps are applied in **declaration order**, never in completion order, so the result does not depend on which worker finished first.
 
-1. **Scalars and objects** : the last sub step to write wins (batch completion order).
-2. **Arrays** : merged recursively via `array_merge` (numeric keys concatenate, string keys overwrite).
-3. **`null` vs value** : a non null value always wins over `null`.
+Merge rules :
 
-Sub steps should therefore avoid writing to the **same** context properties. If two sub steps both write `$context->total`, the result depends on a non deterministic completion order. To isolate writes, prefer dedicated properties per sub step (for example `$context->invoicePdfPath` and `$context->warehouseNotificationId`) that a subsequent step consumes.
+1. **Every property is merged**, whatever its visibility (public, protected or private, including those declared by a parent class). Static and `readonly` properties are left untouched.
+2. **Scalars and objects** : a property a sub step changed takes that sub step's value. When several sub steps change it, the last one in declaration order wins and a `Pipeline parallel context merge conflict` warning is logged. An object mutated in place (for example `$context->order->status = 'paid'`) counts as a change.
+3. **Arrays with string keys** : keys added or changed by each sub step are written, recursively in nested arrays. Two sub steps writing different values to the same key follow rule 2.
+4. **Lists** : elements appended by each sub step are concatenated in declaration order. Any other change to a list (an element removed or reordered) replaces the whole list with the value of that sub step, and logs a conflict warning.
+5. **Removal and `null`** : removing an array key or setting a property to `null` is ignored, the value from before the group is kept.
+6. **Counters** : two sub steps that each increment `$context->count` from 0 both write 1, so the result is 1, not 2. Count in a list (one element per sub step) instead.
+
+Sub steps should therefore avoid writing to the **same** context properties. To isolate writes, prefer dedicated properties per sub step (for example `$context->invoicePdfPath` and `$context->warehouseNotificationId`) that a subsequent step consumes.
+
+In sync mode the copy is made with `serialize()`, so the context must be serializable even when the pipeline never touches a queue. A context that is not (a closure in a property, for example) raises `ContextSerializationFailed` when the group starts. The context instance passed to `send()` still receives the merged writes, as with any other step.
+
+When a sub step fails, its snapshot is discarded. The sub steps that succeeded are still merged before `onFailure` runs (and, under `SkipAndContinue`, before the next step).
 
 ## Per sub step configuration
 
@@ -113,7 +122,7 @@ JobPipeline::parallel([
 ]);
 ```
 
-Pipeline level defaults (`defaultQueue()`, `defaultRetry()`, etc.) apply to sub steps that do not override them. The mutators `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **cannot** be called immediately after `->parallel(...)` on the builder : they target a single step, but a parallel group aggregates several sub steps potentially with distinct configurations. Apply them to each sub step individually via `Step::make(...)->mutator(...)`.
+Pipeline level defaults (`defaultQueue()`, `defaultRetry()`, etc.) apply to sub steps that do not override them. In queued mode, sub steps are pushed on their own queue and connection: the group is dispatched as one batch per (connection, queue) pair, and the next outer step starts once every batch of the group has finished. The mutators `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **cannot** be called immediately after `->parallel(...)` on the builder : they target a single step, but a parallel group aggregates several sub steps potentially with distinct configurations. Apply them to each sub step individually via `Step::make(...)->mutator(...)`.
 
 ## Nesting constraints
 
@@ -148,7 +157,7 @@ Each sub step can declare its own compensation via `Step::make(SubStep::class)->
 2. After the failure, the compensation chain walks backwards over all completed outer steps **plus** the completed sub steps of the current group.
 3. Sub steps that never got to start are not compensated.
 
-Pipeline level lifecycle hooks (`beforeEachHooks`, `afterEachHooks`, `onStepFailedHooks`) fire **for every sub step** in the group. The `StepDefinition` passed to the hook is built on the fly via `StepDefinition::fromJobClass($subClass)`, so it does not carry a compensation or configuration.
+Pipeline level lifecycle hooks (`beforeEachHooks`, `afterEachHooks`, `onStepFailedHooks`) fire **for every sub step** in the group. `onStepFailed` hooks and the `PipelineStepFailed` event receive the exception the sub step threw, in sync and queued mode alike (see [Pipeline events](pipeline-events.md) for the queued case of an exception that cannot be serialized). The `StepDefinition` passed to the hook is built on the fly via `StepDefinition::fromJobClass($subClass)`, so it does not carry a compensation or configuration.
 
 ## Payload size impact
 

@@ -92,6 +92,8 @@ Les trois événements se déclenchent de façon identique selon le mode d'exéc
 - **Queued.** `PipelineStepJob` émet au même point sur le worker, avant le hop vers le step suivant.
 - **Recording.** `Pipeline::fake()->recording()` émet via l'observer d'enregistrement, les tests `Event::fake()` capturent les mêmes payloads.
 
+Pour une sous étape en échec d'un groupe parallèle queued, le worker stocke l'exception de la sous étape dans le cache et le fan in émet `PipelineStepFailed` avec elle, sous toutes les `FailStrategy`, comme en mode synchrone. L'exception est stockée sérialisée. Quand elle ne peut pas l'être (une closure dans une de ses propriétés, ou dans les arguments de sa stack trace quand `zend.exception_ignore_args` vaut `Off`, la valeur par défaut de PHP en développement), l'événement reçoit à la place un `StepExecutionFailed` qui porte le message d'origine. Le `php.ini` de production règle `zend.exception_ignore_args` sur `On`.
+
 `Pipeline::fake()` sans `->recording()` n'exécute **pas** les steps. Donc il n'émet jamais ces événements, même si `dispatchEvents()` est activé.
 
 ## Mise en garde sur les listeners queued

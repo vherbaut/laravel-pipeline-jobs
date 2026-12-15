@@ -16,6 +16,7 @@ use Vherbaut\LaravelPipelineJobs\Contracts\CompensableJob;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
 use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
+use Vherbaut\LaravelPipelineJobs\Execution\ParallelContextMerger;
 use Vherbaut\LaravelPipelineJobs\Execution\PipelineExecutor;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensationInvoker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
@@ -318,7 +319,13 @@ final class RecordingExecutor implements PipelineExecutor
             ? $groupConditions['entries']
             : [];
 
+        // Same isolation and merge as the sync runner (SyncParallelGroupRunner).
+        $baseline = $manifest->context;
+        $finalContexts = [];
+
         foreach ($subStepClasses as $subIndex => $subStepClass) {
+            $manifest->context = $baseline;
+
             try {
                 $entry = $subConditions[$subIndex] ?? null;
 
@@ -331,6 +338,8 @@ final class RecordingExecutor implements PipelineExecutor
                         continue;
                     }
                 }
+
+                $manifest->context = ParallelContextMerger::isolate($baseline);
 
                 $job = app()->make($subStepClass);
 
@@ -354,6 +363,7 @@ final class RecordingExecutor implements PipelineExecutor
                 );
 
                 $manifest->markStepCompleted($subStepClass, $subConfigs[$subIndex] ?? null);
+                $finalContexts[$subIndex] = $manifest->context;
 
                 // Recording-mode parallel sub-steps fire PipelineStepCompleted
                 // with the outer group index.
@@ -381,6 +391,8 @@ final class RecordingExecutor implements PipelineExecutor
                         $subException,
                     );
                 } catch (Throwable $hookException) {
+                    $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
+
                     throw StepExecutionFailed::forStep(
                         $manifest->pipelineId,
                         $manifest->currentStepIndex,
@@ -402,6 +414,11 @@ final class RecordingExecutor implements PipelineExecutor
 
                     continue;
                 }
+
+                // Terminal failure: the failing sub-step's copy is discarded,
+                // what the sub-steps that succeeded so far wrote is kept. The
+                // baseline stays pristine until an exit of the group.
+                $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
 
                 $this->runCompensation($manifest);
 
@@ -446,6 +463,7 @@ final class RecordingExecutor implements PipelineExecutor
             }
         }
 
+        $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
         $manifest->advanceStep();
     }
 

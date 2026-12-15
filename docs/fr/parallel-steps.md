@@ -89,15 +89,24 @@ Le package enregistre le contexte sous forme de chaîne sérialisée et le dés�
 
 ## Fusion du contexte
 
-Chaque sous étape d'un groupe reçoit une **copie profonde** du contexte au moment du fan out. Elles peuvent donc muter leur propre snapshot sans se marcher dessus. Une fois toutes terminées, les snapshots sont **fusionnés** dans le contexte extérieur par `ParallelContextMerger`.
+Chaque sous étape d'un groupe reçoit une **copie profonde** du contexte au moment du fan out. Elles peuvent donc muter leur propre snapshot sans se marcher dessus : aucune sous étape ne voit ce qu'une voisine a écrit, en mode synchrone comme en mode queue. Une fois toutes terminées, les snapshots sont **fusionnés** dans le contexte extérieur par `ParallelContextMerger`, avec les mêmes règles dans les deux modes.
 
-Règles de fusion (priorité descendante) :
+La fusion compare chaque snapshot au contexte tel qu'il était avant le groupe, et n'applique que ce qu'une sous étape a modifié. Les sous étapes sont appliquées dans l'**ordre de déclaration**, jamais dans l'ordre de complétion, si bien que le résultat ne dépend pas du worker qui a fini le premier.
 
-1. **Valeurs scalaires et objets** : la dernière sous étape à écrire gagne (ordre de complétion du batch).
-2. **Tableaux** : fusionnés via `array_merge` récursif (les clés numériques sont concaténées, les clés string écrasées).
-3. **`null` vs valeur** : une valeur non nulle l'emporte toujours sur `null`.
+Règles de fusion :
 
-Les sous étapes doivent donc éviter de toucher aux **mêmes propriétés** du contexte. Si deux sous étapes écrivent `$context->total`, le résultat dépend de l'ordre non déterministe de complétion. Pour isoler les écritures, préférez des propriétés dédiées par sous étape (par exemple `$context->invoicePdfPath` et `$context->warehouseNotificationId`) que l'étape suivante consomme ensuite.
+1. **Toutes les propriétés sont fusionnées**, quelle que soit leur visibilité (publique, protégée ou privée, y compris celles déclarées par une classe parente). Les propriétés statiques et `readonly` ne sont pas touchées.
+2. **Valeurs scalaires et objets** : une propriété modifiée par une sous étape prend la valeur de cette sous étape. Quand plusieurs sous étapes la modifient, la dernière dans l'ordre de déclaration gagne et un avertissement `Pipeline parallel context merge conflict` est journalisé. Un objet muté sur place (par exemple `$context->order->status = 'paid'`) compte comme une modification.
+3. **Tableaux à clés string** : les clés ajoutées ou modifiées par chaque sous étape sont écrites, récursivement dans les tableaux imbriqués. Deux sous étapes qui écrivent des valeurs différentes sur la même clé suivent la règle 2.
+4. **Listes** : les éléments ajoutés par chaque sous étape sont concaténés dans l'ordre de déclaration. Toute autre modification d'une liste (élément retiré ou réordonné) remplace la liste entière par la valeur de cette sous étape, et journalise un avertissement de conflit.
+5. **Suppression et `null`** : retirer une clé de tableau ou passer une propriété à `null` est ignoré, la valeur d'avant le groupe est conservée.
+6. **Compteurs** : deux sous étapes qui incrémentent chacune `$context->count` depuis 0 écrivent toutes deux 1, le résultat vaut donc 1 et non 2. Comptez plutôt dans une liste (un élément par sous étape).
+
+Les sous étapes doivent donc éviter de toucher aux **mêmes propriétés** du contexte. Pour isoler les écritures, préférez des propriétés dédiées par sous étape (par exemple `$context->invoicePdfPath` et `$context->warehouseNotificationId`) que l'étape suivante consomme ensuite.
+
+En mode synchrone, la copie est faite avec `serialize()`, le contexte doit donc être sérialisable même quand le pipeline ne passe jamais par une queue. Un contexte qui ne l'est pas (une closure dans une propriété, par exemple) lève `ContextSerializationFailed` au démarrage du groupe. L'instance de contexte passée à `send()` reçoit toujours les écritures fusionnées, comme pour toute autre étape.
+
+Quand une sous étape échoue, son snapshot est abandonné. Les sous étapes qui ont réussi sont tout de même fusionnées avant l'exécution de `onFailure` (et, sous `SkipAndContinue`, avant l'étape suivante).
 
 ## Configuration par sous étape
 
@@ -113,7 +122,7 @@ JobPipeline::parallel([
 ]);
 ```
 
-La configuration par défaut du pipeline (`defaultQueue()`, `defaultRetry()`, etc.) s'applique aux sous étapes qui ne surchargent rien. Les mutateurs `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **ne peuvent pas** être appelés directement après `->parallel(...)` sur le builder : ils ciblent une étape unique, or un groupe parallèle agrège plusieurs sous étapes avec des configurations potentiellement distinctes. Appliquez les à chaque sous étape individuelle via `Step::make(...)->mutator(...)`.
+La configuration par défaut du pipeline (`defaultQueue()`, `defaultRetry()`, etc.) s'applique aux sous étapes qui ne surchargent rien. En mode queue, chaque sous étape est poussée sur sa propre queue et sa propre connexion : le groupe est dispatché en un batch par couple (connexion, queue), et l'étape extérieure suivante démarre une fois tous les batchs du groupe terminés. Les mutateurs `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **ne peuvent pas** être appelés directement après `->parallel(...)` sur le builder : ils ciblent une étape unique, or un groupe parallèle agrège plusieurs sous étapes avec des configurations potentiellement distinctes. Appliquez les à chaque sous étape individuelle via `Step::make(...)->mutator(...)`.
 
 ## Contraintes d'imbrication
 
@@ -148,7 +157,7 @@ Chaque sous étape peut déclarer sa propre compensation via `Step::make(SubStep
 2. Après l'échec, la chaîne de compensation remonte en ordre inverse toutes les étapes extérieures complétées **ainsi que** les sous étapes du groupe en cours qui ont fini.
 3. Les sous étapes qui n'ont pas eu le temps de démarrer ne sont pas compensées.
 
-Les hooks de cycle de vie (`beforeEachHooks`, `afterEachHooks`, `onStepFailedHooks`) déclarés au niveau du pipeline extérieur se déclenchent **pour chaque sous étape** du groupe. Le `StepDefinition` passé au hook est construit à la volée via `StepDefinition::fromJobClass($subClass)`, donc il ne contient pas de compensation ni de configuration.
+Les hooks de cycle de vie (`beforeEachHooks`, `afterEachHooks`, `onStepFailedHooks`) déclarés au niveau du pipeline extérieur se déclenchent **pour chaque sous étape** du groupe. Les hooks `onStepFailed` et l'événement `PipelineStepFailed` reçoivent l'exception levée par la sous étape, en mode synchrone comme en mode queue (voir [Événements du pipeline](pipeline-events.md) pour le cas queue d'une exception non sérialisable). Le `StepDefinition` passé au hook est construit à la volée via `StepDefinition::fromJobClass($subClass)`, donc il ne contient pas de compensation ni de configuration.
 
 ## Impact sur la taille du payload
 

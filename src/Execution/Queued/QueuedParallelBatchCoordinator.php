@@ -39,6 +39,13 @@ use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
  * decrement pending_jobs under allowFailures(), so a then-based fan-in
  * would hang whenever any sub-step fails.
  *
+ * A Laravel batch pushes all its jobs on the batch's own connection and
+ * queue, so the wrappers are grouped by (connection, queue) and dispatched
+ * as one batch per pair. With a single pair (the common case) the batch's
+ * `finally` callback runs the fan-in directly. With several pairs, each
+ * batch's `finally` increments a cache counter and the last one to finish
+ * runs the fan-in ({@see self::finalizeBatchPart()}).
+ *
  * Fan-in recovers per-sub-step final contexts from the Laravel cache
  * (written by {@see ParallelStepJob}), merges them via
  * {@see ParallelContextMerger::merge()}, clears the cache entries, then
@@ -80,6 +87,7 @@ final class QueuedParallelBatchCoordinator
         }
 
         $jobs = [];
+        $routes = [];
 
         foreach ($subStepClasses as $subIndex => $subStepClass) {
             // Inject the resolved parallel shape at the cloned manifest's
@@ -118,12 +126,20 @@ final class QueuedParallelBatchCoordinator
                 $wrapper->timeout = $config['timeout'];
             }
 
-            $jobs[] = $wrapper;
+            $routes[($config['connection'] ?? '')."\0".($config['queue'] ?? '')] = [$config['connection'], $config['queue']];
+            $jobs[($config['connection'] ?? '')."\0".($config['queue'] ?? '')][] = $wrapper;
         }
 
         $pipelineId = $manifest->pipelineId;
         $outerManifestSnapshot = unserialize(serialize($manifest));
         $subCount = count($subStepClasses);
+
+        $batchCount = count($jobs);
+
+        if ($batchCount > 1) {
+            Cache::put(self::finishedBatchesKey($pipelineId, $groupIndex), 0, ParallelStepJob::FINAL_CONTEXT_TTL);
+            Cache::put(self::failedJobsKey($pipelineId, $groupIndex), 0, ParallelStepJob::FINAL_CONTEXT_TTL);
+        }
 
         // Fan-in continuation: registered as `->finally()` so it fires once all
         // sub-step jobs have RUN (pending - failed === 0), not only when they
@@ -131,26 +147,47 @@ final class QueuedParallelBatchCoordinator
         // 0; recordFailedJob increments failed_jobs WITHOUT decrementing
         // pending_jobs, so any failure under allowFailures() would leave a
         // then-based fan-in stranded forever.
-        $finalizeCallback = new SerializableClosure(function (Batch $batch) use (
-            $outerManifestSnapshot,
-            $baselineContext,
-            $pipelineId,
-            $groupIndex,
-            $subStepClasses,
-            $subCount,
-        ): void {
-            // Routed through the PipelineStepJob static stub so SerializableClosures
-            // already on the queue (captured before this refactor) keep resolving.
-            PipelineStepJob::finalizeParallelBatch(
-                $batch,
+        $finalizeCallback = $batchCount === 1
+            ? new SerializableClosure(function (Batch $batch) use (
                 $outerManifestSnapshot,
                 $baselineContext,
                 $pipelineId,
                 $groupIndex,
                 $subStepClasses,
                 $subCount,
-            );
-        });
+            ): void {
+                // Routed through the PipelineStepJob static stub so SerializableClosures
+                // already on the queue (captured before this refactor) keep resolving.
+                PipelineStepJob::finalizeParallelBatch(
+                    $batch,
+                    $outerManifestSnapshot,
+                    $baselineContext,
+                    $pipelineId,
+                    $groupIndex,
+                    $subStepClasses,
+                    $subCount,
+                );
+            })
+            : new SerializableClosure(function (Batch $batch) use (
+                $outerManifestSnapshot,
+                $baselineContext,
+                $pipelineId,
+                $groupIndex,
+                $subStepClasses,
+                $subCount,
+                $batchCount,
+            ): void {
+                QueuedParallelBatchCoordinator::finalizeBatchPart(
+                    $batch,
+                    $outerManifestSnapshot,
+                    $baselineContext,
+                    $pipelineId,
+                    $groupIndex,
+                    $subStepClasses,
+                    $subCount,
+                    $batchCount,
+                );
+            });
 
         // Observability hook: log the first batch-job failure so operators get
         // an early signal before the fan-in aggregate pass. `catch` fires once
@@ -165,12 +202,25 @@ final class QueuedParallelBatchCoordinator
         });
 
         try {
-            Bus::batch($jobs)
-                ->name("pipeline:{$pipelineId}:parallel:{$groupIndex}")
-                ->allowFailures()
-                ->finally($finalizeCallback->getClosure())
-                ->catch($catchCallback->getClosure())
-                ->dispatch();
+            foreach ($jobs as $route => $routeJobs) {
+                [$connection, $queue] = $routes[$route];
+
+                $pendingBatch = Bus::batch($routeJobs)
+                    ->name("pipeline:{$pipelineId}:parallel:{$groupIndex}")
+                    ->allowFailures()
+                    ->finally($finalizeCallback->getClosure())
+                    ->catch($catchCallback->getClosure());
+
+                if ($connection !== null) {
+                    $pendingBatch->onConnection($connection);
+                }
+
+                if ($queue !== null) {
+                    $pendingBatch->onQueue($queue);
+                }
+
+                $pendingBatch->dispatch();
+            }
         } catch (Throwable $dispatchException) {
             Log::error('Pipeline parallel batch dispatch failed', [
                 'pipelineId' => $pipelineId,
@@ -180,6 +230,60 @@ final class QueuedParallelBatchCoordinator
 
             throw $dispatchException;
         }
+    }
+
+    /**
+     * Record that one of the several batches of a parallel group finished, and run the fan-in after the last one.
+     *
+     * Used when the sub-steps of a group target more than one
+     * (connection, queue) pair. Failed jobs are summed across batches so the
+     * fan-in sees the failures of the whole group.
+     *
+     * @param Batch $batch The batch that just finished.
+     * @param PipelineManifest $outerManifestSnapshot A pre-batch clone of the outer manifest captured at dispatch time.
+     * @param PipelineContext|null $baselineContext The pre-batch context clone used as the merger's baseline.
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @param array<int, string> $subStepClasses Sub-step class-strings in declaration order.
+     * @param int $subCount Number of sub-steps dispatched across all batches.
+     * @param int $batchCount Number of batches the group was split into.
+     * @return void
+     */
+    public static function finalizeBatchPart(
+        Batch $batch,
+        PipelineManifest $outerManifestSnapshot,
+        ?PipelineContext $baselineContext,
+        string $pipelineId,
+        int $groupIndex,
+        array $subStepClasses,
+        int $subCount,
+        int $batchCount,
+    ): void {
+        $failedJobsKey = self::failedJobsKey($pipelineId, $groupIndex);
+        $finishedBatchesKey = self::finishedBatchesKey($pipelineId, $groupIndex);
+
+        if ($batch->failedJobs > 0) {
+            Cache::increment($failedJobsKey, $batch->failedJobs);
+        }
+
+        if (Cache::increment($finishedBatchesKey) !== $batchCount) {
+            return;
+        }
+
+        $failedJobs = (int) Cache::get($failedJobsKey, 0);
+
+        Cache::forget($failedJobsKey);
+        Cache::forget($finishedBatchesKey);
+
+        self::finalizeGroup(
+            $failedJobs,
+            $outerManifestSnapshot,
+            $baselineContext,
+            $pipelineId,
+            $groupIndex,
+            $subStepClasses,
+            $subCount,
+        );
     }
 
     /**
@@ -222,8 +326,41 @@ final class QueuedParallelBatchCoordinator
         array $subStepClasses,
         int $subCount,
     ): void {
+        self::finalizeGroup(
+            $batch->hasFailures() ? $batch->failedJobs : 0,
+            $outerManifestSnapshot,
+            $baselineContext,
+            $pipelineId,
+            $groupIndex,
+            $subStepClasses,
+            $subCount,
+        );
+    }
+
+    /**
+     * Run the fan-in of a parallel group once every sub-step job has run.
+     *
+     * @param int $failedJobs Number of sub-step jobs that failed across the group's batches.
+     * @param PipelineManifest $outerManifestSnapshot A pre-batch clone of the outer manifest captured at dispatch time.
+     * @param PipelineContext|null $baselineContext The pre-batch context clone used as the merger's baseline.
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @param array<int, string> $subStepClasses Sub-step class-strings in declaration order.
+     * @param int $subCount Number of sub-steps dispatched.
+     * @return void
+     */
+    private static function finalizeGroup(
+        int $failedJobs,
+        PipelineManifest $outerManifestSnapshot,
+        ?PipelineContext $baselineContext,
+        string $pipelineId,
+        int $groupIndex,
+        array $subStepClasses,
+        int $subCount,
+    ): void {
         $finalContexts = [];
         $succeededIndices = [];
+        $subStepExceptions = [];
 
         // Read (without deleting) the succeeded signal and the optional context
         // entry. Cache::get + Cache::forget (instead of Cache::pull) leaves the
@@ -235,6 +372,9 @@ final class QueuedParallelBatchCoordinator
             $contextKey = ParallelStepJob::contextCacheKey($pipelineId, $groupIndex, $i);
 
             $succeededIndices[$i] = Cache::get($succeededKey) === true;
+            $failureKey = ParallelStepJob::failureCacheKey($pipelineId, $groupIndex, $i);
+            $subStepExceptions[$i] = self::readSubStepException(Cache::get($failureKey), $pipelineId, $groupIndex, $i);
+            Cache::forget($failureKey);
 
             if ($succeededIndices[$i]) {
                 $finalContexts[$i] = self::readFinalContext(Cache::get($contextKey), $pipelineId, $groupIndex, $i);
@@ -276,8 +416,29 @@ final class QueuedParallelBatchCoordinator
             }
         }
 
-        $hasFailures = $batch->hasFailures();
+        $hasFailures = $failedJobs > 0;
         $strategy = $manifest->failStrategy;
+
+        $failureException = new StepExecutionFailed(
+            "Pipeline [{$pipelineId}] parallel group at position {$groupIndex} failed under {$strategy->name}.",
+        );
+
+        // Each failed sub-step fires PipelineStepFailed with the exception it
+        // threw (cached by ParallelStepJob), under every strategy, like the
+        // sync runner. The aggregate exception is only a fallback for a
+        // failure whose exception could not be cached.
+        if ($hasFailures) {
+            foreach ($subStepClasses as $subIndex => $subStepClass) {
+                if (($succeededIndices[$subIndex] ?? false) === false) {
+                    PipelineEventDispatcher::fireStepFailed(
+                        $manifest,
+                        $groupIndex,
+                        $subStepClass,
+                        $subStepExceptions[$subIndex] ?? $failureException,
+                    );
+                }
+            }
+        }
 
         if ($hasFailures && $strategy !== FailStrategy::SkipAndContinue) {
             // Record the group-level failure index so downstream
@@ -287,30 +448,10 @@ final class QueuedParallelBatchCoordinator
             // does not expose per-job classes to the then/catch callbacks.
             $manifest->failedStepIndex = $groupIndex;
 
-            $failureException = new StepExecutionFailed(
-                "Pipeline [{$pipelineId}] parallel group at position {$groupIndex} failed under {$strategy->name}.",
-            );
-
-            // Each failed sub-step fires PipelineStepFailed with the
-            // aggregate batch exception. The raw per-sub-step exception
-            // is not exposed by Laravel's Batch API to the finally()
-            // callback, so listeners wanting concrete failure detail should
-            // log inside the sub-step or register for onStepFailed hooks.
-            foreach ($subStepClasses as $subIndex => $subStepClass) {
-                if (($succeededIndices[$subIndex] ?? false) === false) {
-                    PipelineEventDispatcher::fireStepFailed(
-                        $manifest,
-                        $groupIndex,
-                        $subStepClass,
-                        $failureException,
-                    );
-                }
-            }
-
             Log::error('Pipeline parallel batch reported failures', [
                 'pipelineId' => $pipelineId,
                 'groupIndex' => $groupIndex,
-                'failedCount' => $batch->failedJobs,
+                'failedCount' => $failedJobs,
                 'strategy' => $strategy->name,
             ]);
 
@@ -394,6 +535,63 @@ final class QueuedParallelBatchCoordinator
             PipelineConcurrencyGate::release($manifest->concurrencyKey);
             $manifest->concurrencyKey = null;
         }
+    }
+
+    /**
+     * Build the cache key counting the finished batches of a group split across several (connection, queue) pairs.
+     *
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @return string
+     */
+    private static function finishedBatchesKey(string $pipelineId, int $groupIndex): string
+    {
+        return "pipeline:{$pipelineId}:parallel:{$groupIndex}:batches-finished";
+    }
+
+    /**
+     * Build the cache key summing the failed sub-step jobs of a group split across several batches.
+     *
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @return string
+     */
+    private static function failedJobsKey(string $pipelineId, int $groupIndex): string
+    {
+        return "pipeline:{$pipelineId}:parallel:{$groupIndex}:failed-jobs";
+    }
+
+    /**
+     * Rebuild the exception a sub-step failed with from the value read back from the cache.
+     *
+     * @param mixed $cached The cached value: a serialized exception, an array with its class and message, or null.
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @param int $subStepIndex The declaration-order index of the sub-step.
+     * @return Throwable|null The sub-step's exception, a StepExecutionFailed carrying its message, or null when nothing was cached.
+     */
+    private static function readSubStepException(mixed $cached, string $pipelineId, int $groupIndex, int $subStepIndex): ?Throwable
+    {
+        if (is_string($cached)) {
+            $exception = @unserialize($cached);
+
+            if ($exception instanceof Throwable) {
+                return $exception;
+            }
+        }
+
+        if (is_array($cached) && is_string($cached['message'] ?? null)) {
+            Log::warning('Pipeline parallel sub-step exception was not serializable', [
+                'pipelineId' => $pipelineId,
+                'groupIndex' => $groupIndex,
+                'subStepIndex' => $subStepIndex,
+                'exceptionClass' => $cached['class'] ?? null,
+            ]);
+
+            return new StepExecutionFailed($cached['message']);
+        }
+
+        return null;
     }
 
     /**

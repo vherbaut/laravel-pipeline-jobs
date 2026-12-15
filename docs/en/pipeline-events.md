@@ -92,6 +92,8 @@ The three events fire identically across execution modes.
 - **Queued.** `PipelineStepJob` dispatches at the same lifecycle point on the worker before hopping to the next step.
 - **Recording.** `Pipeline::fake()->recording()` dispatches through the recording observer so tests using `Event::fake()` capture the same payloads.
 
+For a failed sub step of a queued parallel group, the worker stores the sub step's exception in the cache and the fan in fires `PipelineStepFailed` with it, under every `FailStrategy`, as in sync mode. The exception is stored serialized. When it cannot be (a closure in one of its properties, or in the arguments of its stack trace when `zend.exception_ignore_args` is `Off`, the PHP development default), the event receives a `StepExecutionFailed` carrying the original message instead. The production `php.ini` sets `zend.exception_ignore_args` to `On`.
+
 `Pipeline::fake()` without `->recording()` does **not** execute steps. It therefore never dispatches these events, even if `dispatchEvents()` is set.
 
 ## Queued listeners caveat
