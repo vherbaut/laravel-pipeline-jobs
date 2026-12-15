@@ -122,7 +122,7 @@ JobPipeline::parallel([
 ]);
 ```
 
-La configuration par défaut du pipeline (`defaultQueue()`, `defaultRetry()`, etc.) s'applique aux sous étapes qui ne surchargent rien. En mode queue, chaque sous étape est poussée sur sa propre queue et sa propre connexion : le groupe est dispatché en un batch par couple (connexion, queue), et l'étape extérieure suivante démarre une fois tous les batchs du groupe terminés. Les mutateurs `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **ne peuvent pas** être appelés directement après `->parallel(...)` sur le builder : ils ciblent une étape unique, or un groupe parallèle agrège plusieurs sous étapes avec des configurations potentiellement distinctes. Appliquez les à chaque sous étape individuelle via `Step::make(...)->mutator(...)`.
+La configuration par défaut du pipeline (`defaultQueue()`, `defaultRetry()`, etc.) s'applique aux sous étapes qui ne surchargent rien. En mode queue, chaque sous étape est poussée sur sa propre queue et sa propre connexion : le groupe est dispatché en un batch par couple (connexion, queue), et l'étape extérieure suivante démarre une fois tous les batchs du groupe terminés. Les mutateurs `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **ne peuvent pas** être appelés directement après `->parallel(...)` sur le builder : ils ciblent une étape unique, or un groupe parallèle agrège plusieurs sous étapes avec des configurations potentiellement distinctes. Appliquez les à chaque sous étape individuelle via `Step::make(...)`, où le mutateur de compensation s'appelle `withCompensation()` (par exemple `Step::make(SubStep::class)->withCompensation(Rollback::class)->onQueue('pdf')`).
 
 ## Contraintes d'imbrication
 
@@ -151,7 +151,7 @@ JobPipeline::make([
 
 ## Compensation et hooks
 
-Chaque sous étape peut déclarer sa propre compensation via `Step::make(SubStep::class)->compensateWith(Rollback::class)`. Quand le pipeline tourne sous `FailStrategy::StopAndCompensate` et qu'une sous étape échoue :
+Chaque sous étape peut déclarer sa propre compensation via `Step::make(SubStep::class)->withCompensation(Rollback::class)`. Quand le pipeline tourne sous `FailStrategy::StopAndCompensate` et qu'une sous étape échoue :
 
 1. Les sous étapes du **même groupe** déjà complétées sont enregistrées dans `$manifest->completedSteps`.
 2. Après l'échec, la chaîne de compensation remonte en ordre inverse toutes les étapes extérieures complétées **ainsi que** les sous étapes du groupe en cours qui ont fini.
@@ -163,7 +163,7 @@ Les hooks de cycle de vie (`beforeEachHooks`, `afterEachHooks`, `onStepFailedHoo
 
 Le dispatch `Bus::batch()` crée N jobs wrapper qui transportent chacun leur **propre copie** du manifest. Pour un groupe de N sous étapes, le payload du batch fait donc N fois la taille du manifest. Ce coût s'applique uniquement pendant la fenêtre de vie du batch (jusqu'à ce que le `finally()` dispatche l'étape suivante).
 
-NFR11 fixe la limite à 256 Ko par job SQS. Pour rester sous cette limite, gardez la taille du contexte modérée et préférez charger les gros blobs (fichiers, documents) via une référence (ID en base) plutôt que par valeur dans le contexte.
+SQS limite le payload à 256 Ko par job. Pour rester sous cette limite, gardez la taille du contexte modérée et préférez charger les gros blobs (fichiers, documents) via une référence (ID en base) plutôt que par valeur dans le contexte.
 
 ## Tests
 

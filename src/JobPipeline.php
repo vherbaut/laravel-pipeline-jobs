@@ -19,7 +19,7 @@ final class JobPipeline
     /**
      * Create a new pipeline builder from an array of job class names.
      *
-     * @param array<int, string> $jobs Fully qualified job class names to add as pipeline steps.
+     * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Job class names, step definitions, parallel groups, nested pipelines, conditional branches or builders, in execution order.
      */
     public static function make(array $jobs = []): PipelineBuilder
     {
@@ -40,7 +40,7 @@ final class JobPipeline
      * destruction and discards the return value; any exception raised during
      * execution still propagates out of the destructor call site (AC #11).
      *
-     * @param array<int, class-string|StepDefinition> $jobs Fully qualified job class names or pre-built step definitions.
+     * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Job class names, step definitions, parallel groups, nested pipelines, conditional branches or builders, in execution order.
      * @return PendingPipelineDispatch A wrapper that auto-runs on destruction.
      *
      * @throws InvalidPipelineDefinition When a job entry is neither a class-string nor a StepDefinition. Surfaces at construction time.
@@ -143,7 +143,7 @@ final class JobPipeline
      * branch is invoked instead. Prefer unique job classes per branch, or
      * accept the documented semantic.
      *
-     * @param Closure $selector Selector closure typed Closure(PipelineContext): string.
+     * @param Closure $selector Selector closure invoked with the live context; returns the branch key. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch keys to step values (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition).
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      *
@@ -170,7 +170,7 @@ final class JobPipeline
      * subsequent modifications to any intermediate builder have no effect.
      *
      * @param class-string $eventClass Fully qualified event class the pipeline listens to.
-     * @param array<int, class-string> $jobs Fully qualified job class names executed in declared order.
+     * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Steps executed for each event, in the same forms as make().
      * @param Closure|null $send Optional context resolver. Receives the event instance and returns a PipelineContext or null.
      * @return void
      *

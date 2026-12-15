@@ -102,7 +102,7 @@ Per-step values always win over pipeline-level defaults. The resolution order fo
 
 1. Explicit per-step value (`->step(X)->retry(3)`).
 2. Pipeline-level default (`->defaultRetry(1)`).
-3. Package default (for retry and backoff, `null` meaning Laravel's own defaults apply; for queue and connection, Laravel's configured defaults).
+3. Package default (for retry and backoff, `null`: a single attempt with no backoff, because the queued wrapper keeps `$tries = 1` whatever the worker's `--tries`; for queue and connection, Laravel's configured defaults).
 
 Example:
 

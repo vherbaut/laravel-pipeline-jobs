@@ -22,7 +22,7 @@ JobPipeline::make([
     ->run();
 ```
 
-Selon la valeur de `customerType`, une seule des trois branches tourne. `SendConfirmation` s'exécute ensuite quelle que soit la branche choisie (sémantique de convergence FR27).
+Selon la valeur de `customerType`, une seule des trois branches tourne. `SendConfirmation` s'exécute ensuite quelle que soit la branche choisie (toutes les branches convergent vers l'étape extérieure suivante).
 
 ## Table des matières
 
@@ -207,7 +207,7 @@ Taille approximative (par branche) :
 size(selector_closure) + sum_k(size(branch_value_k) + size(branch_config_k) + size(branch_condition_k))
 ```
 
-Pour des pipelines en queue proches de la limite SQS (256 Ko, NFR11), réduisez le nombre de branches ou extrayez les plus complexes en sous pipelines enveloppés que vous chargez dynamiquement en amont.
+Pour des pipelines en queue proches de la limite SQS (256 Ko par job), réduisez le nombre de branches ou extrayez les plus complexes en sous pipelines enveloppés que vous chargez dynamiquement en amont.
 
 ## Tests
 

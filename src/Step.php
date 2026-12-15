@@ -25,7 +25,7 @@ final class Step
      * PipelineContext immediately before the step would execute, so earlier
      * steps' context mutations are visible to the predicate.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified job class name to execute when the condition holds.
      *
      * @return StepDefinition
@@ -45,7 +45,7 @@ final class Step
      * Same runtime-evaluation semantics as `when()` with the boolean result
      * inverted: the step executes when the closure returns a falsy value.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified job class name to execute when the condition is falsy.
      *
      * @return StepDefinition
@@ -107,7 +107,7 @@ final class Step
      * branch is invoked instead. Prefer unique job classes per branch, or
      * accept the documented semantic.
      *
-     * @param Closure(PipelineContext): string $selector Branch selector closure invoked against the live PipelineContext; returns the branch key string.
+     * @param Closure $selector Branch selector closure invoked against the live PipelineContext; returns the branch key string. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch keys to step values (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition).
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      *

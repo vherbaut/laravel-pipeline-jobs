@@ -71,13 +71,13 @@ final class PipelineBuilder
     /** @var array<int, Closure> */
     private array $onStepFailedHooks = [];
 
-    /** @var (Closure(?PipelineContext): void)|null */
+    /** @var Closure|null */
     private ?Closure $onSuccessCallback = null;
 
-    /** @var (Closure(?PipelineContext, Throwable): void)|null */
+    /** @var Closure|null */
     private ?Closure $onFailureCallback = null;
 
-    /** @var (Closure(?PipelineContext): void)|null */
+    /** @var Closure|null */
     private ?Closure $onCompleteCallback = null;
 
     /**
@@ -327,7 +327,7 @@ final class PipelineBuilder
      * ONCE per branch traversal (sync inline, queued on the branch wrapper
      * before the next wrapper dispatches).
      *
-     * @param Closure $selector Selector closure typed Closure(PipelineContext): string.
+     * @param Closure $selector Selector closure invoked with the live context; returns the branch key. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch keys to step values (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition).
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      *
@@ -346,7 +346,7 @@ final class PipelineBuilder
      * The condition is evaluated at runtime (sync and async) against the
      * live PipelineContext immediately before the step would execute.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified class name of the job to execute when the condition holds.
      * @return static
      */
@@ -361,7 +361,7 @@ final class PipelineBuilder
      * Inverse of when(): the step executes when the closure returns a
      * falsy value. Same runtime-evaluation semantics.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified class name of the job to execute when the condition is falsy.
      * @return static
      */
@@ -687,7 +687,7 @@ final class PipelineBuilder
      * Per-step rate limiting is OUT OF SCOPE for this method (admission
      * control is pipeline-level only).
      *
-     * @param string|Closure(?PipelineContext): string $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key.
+     * @param string|Closure $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key. Called with (?PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param int $max Maximum admitted run() invocations per window; must be >= 1.
      * @param int $perSeconds Window length in seconds; must be >= 1.
      *
@@ -755,7 +755,7 @@ final class PipelineBuilder
      * Per-step concurrency limiting is OUT OF SCOPE for this method
      * (admission control is pipeline-level only).
      *
-     * @param string|Closure(?PipelineContext): string $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key.
+     * @param string|Closure $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key. Called with (?PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param int $limit Maximum number of pipelines admitted simultaneously on the same resolved key; must be >= 1.
      *
      * @return static
@@ -865,7 +865,7 @@ final class PipelineBuilder
      * - Exceptions thrown by the closure propagate verbatim; they are NOT wrapped in
      *   StepExecutionFailed because the closure is not a step.
      *
-     * @param Closure(?PipelineContext): mixed $callback Closure applied to the final PipelineContext after sync execution.
+     * @param Closure $callback Closure applied to the final PipelineContext after sync execution. Called with (?PipelineContext) and returns mixed; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function return(Closure $callback): static
@@ -910,7 +910,7 @@ final class PipelineBuilder
      * FailStrategy and once with a Closure registers BOTH independently.
      * Calling twice with the same kind is last-write-wins within that kind.
      *
-     * @param FailStrategy|(Closure(?PipelineContext, Throwable): void) $strategyOrCallback Either the saga strategy to apply, or a callback invoked once on terminal pipeline failure.
+     * @param FailStrategy|Closure $strategyOrCallback Either the saga strategy to apply, or a callback invoked once on terminal pipeline failure. Called with (?PipelineContext, Throwable) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onFailure(FailStrategy|Closure $strategyOrCallback): static
@@ -959,7 +959,7 @@ final class PipelineBuilder
      * AFTER toListener() returns do not affect the already-built listener;
      * the closure is captured by value at toListener() time.
      *
-     * @param Closure(?PipelineContext): void $callback Closure invoked once on terminal pipeline success.
+     * @param Closure $callback Closure invoked once on terminal pipeline success. Called with (?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onSuccess(Closure $callback): static
@@ -994,7 +994,7 @@ final class PipelineBuilder
      * do not affect the already-built listener; the closure is captured by
      * value at toListener() time.
      *
-     * @param Closure(?PipelineContext): void $callback Closure invoked once on pipeline termination.
+     * @param Closure $callback Closure invoked once on pipeline termination. Called with (?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onComplete(Closure $callback): static
@@ -1032,7 +1032,7 @@ final class PipelineBuilder
      * the pipeline runs queued; non-serializable closures produce the
      * standard SerializableClosure exception at dispatch time.
      *
-     * @param Closure(StepDefinition, ?PipelineContext): void $hook Closure invoked before each non-skipped step.
+     * @param Closure $hook Closure invoked before each non-skipped step. Called with (StepDefinition, ?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function beforeEach(Closure $hook): static
@@ -1056,7 +1056,7 @@ final class PipelineBuilder
      * is NOT marked completed, onStepFailed hooks fire with the hook
      * exception, and the FailStrategy branching then applies.
      *
-     * @param Closure(StepDefinition, ?PipelineContext): void $hook Closure invoked after each successful step.
+     * @param Closure $hook Closure invoked after each successful step. Called with (StepDefinition, ?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function afterEach(Closure $hook): static
@@ -1089,7 +1089,7 @@ final class PipelineBuilder
      * Subsequent onStepFailed hooks in the array do NOT fire (the loop
      * aborts on first throw).
      *
-     * @param Closure(StepDefinition, ?PipelineContext, Throwable): void $hook Closure invoked when a step or hook throws.
+     * @param Closure $hook Closure invoked when a step or hook throws. Called with (StepDefinition, ?PipelineContext, Throwable) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onStepFailed(Closure $hook): static
@@ -1790,6 +1790,8 @@ final class PipelineBuilder
      *
      * @param PipelineDefinition $definition The built pipeline definition carrying steps and pipeline-level defaults.
      *
+     * @internal Used by the executors and the testing fake, not part of the public API.
+     *
      * @return array<int, array<string, mixed>> Resolved per-step config indexed by step position; parallel and nested entries carry discriminator-tagged arrays whose recursive shape matches the buildStepClassesPayload tree.
      */
     public static function resolveStepConfigs(PipelineDefinition $definition): array
@@ -2135,8 +2137,17 @@ final class PipelineBuilder
     private function requireLastIsStep(string $methodName): StepDefinition
     {
         if ($this->steps === []) {
+            $default = [
+                'onQueue' => 'defaultQueue',
+                'onConnection' => 'defaultConnection',
+                'retry' => 'defaultRetry',
+                'backoff' => 'defaultBackoff',
+                'timeout' => 'defaultTimeout',
+            ][$methodName] ?? null;
+
             throw new InvalidPipelineDefinition(
-                "Cannot call {$methodName}() on PipelineBuilder before adding a step. Chain {$methodName}() after step() or addStep().",
+                "Cannot call {$methodName}() on PipelineBuilder before adding a step. Chain {$methodName}() after step() or addStep()."
+                .($default !== null ? " To configure every step, use {$default}() instead." : ''),
             );
         }
 

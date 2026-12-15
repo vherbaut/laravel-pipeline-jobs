@@ -33,7 +33,7 @@ try {
 } catch (PipelineThrottled $throttled) {
     return response()->json([
         'error'       => 'too-many-pipelines',
-        'retry_after' => $throttled->retryAfterSeconds,
+        'retry_after' => $throttled->retryAfter,
     ], 429);
 }
 ```
@@ -159,6 +159,6 @@ expect(static fn () => Pipeline::make([StepA::class])->rateLimit('k', max: 1, pe
 
 | Exception | Thrown when |
 |-----------|-------------|
-| `PipelineThrottled` | `rateLimit()` quota exhausted at admission. Carries `retryAfterSeconds`. |
+| `PipelineThrottled` | `rateLimit()` quota exhausted at admission. Carries `retryAfter` (seconds until the window resets). |
 | `PipelineConcurrencyLimitExceeded` | `maxConcurrent()` limit reached at admission. |
 | `InvalidPipelineDefinition` | Build time: invalid arguments. Admission time: closure returned a non string. |

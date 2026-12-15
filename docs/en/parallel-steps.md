@@ -33,7 +33,7 @@ The three sub steps (PDF generation, warehouse notification, analytics event) ru
 
 ## Two ways to build a group
 
-**Array API** (top to bottom reading) :
+**Array API** (top to bottom reading):
 
 ```php
 JobPipeline::make([
@@ -43,7 +43,7 @@ JobPipeline::make([
 ])->run();
 ```
 
-**Fluent API** (chaining) :
+**Fluent API** (chaining):
 
 ```php
 JobPipeline::make()
@@ -59,7 +59,7 @@ A `ParallelStepGroup` takes **one outer position** in the pipeline. `stepCount()
 
 ## Sync vs queued execution
 
-**Sync mode.** Sub steps run sequentially within the same PHP process (no actual parallelism, but identical semantics : the context after the group is the aggregation of all runs). Works for tests, artisan commands, and API driven workflows.
+**Sync mode.** Sub steps run sequentially within the same PHP process (no actual parallelism, but identical semantics: the context after the group is the aggregation of all runs). Works for tests, artisan commands, and API driven workflows.
 
 **Queued mode.** The group dispatches via Laravel's `Bus::batch()`. Each sub step becomes an independent job handled by a worker, potentially on several threads in parallel. The batch `finally()` callback triggers the dispatch of the next outer step.
 
@@ -74,7 +74,7 @@ JobPipeline::make([
     ->run();
 ```
 
-Queued mode requires the `job_batches` table. If your project does not have it yet :
+Queued mode requires the `job_batches` table. If your project does not have it yet:
 
 ```bash
 php artisan queue:batches-table
@@ -93,14 +93,14 @@ Each sub step in a group receives a **deep copy** of the context at fan out time
 
 The merge compares each snapshot with the context as it was before the group, and only applies what a sub step changed. Sub steps are applied in **declaration order**, never in completion order, so the result does not depend on which worker finished first.
 
-Merge rules :
+Merge rules:
 
 1. **Every property is merged**, whatever its visibility (public, protected or private, including those declared by a parent class). Static and `readonly` properties are left untouched.
-2. **Scalars and objects** : a property a sub step changed takes that sub step's value. When several sub steps change it, the last one in declaration order wins and a `Pipeline parallel context merge conflict` warning is logged. An object mutated in place (for example `$context->order->status = 'paid'`) counts as a change.
-3. **Arrays with string keys** : keys added or changed by each sub step are written, recursively in nested arrays. Two sub steps writing different values to the same key follow rule 2.
-4. **Lists** : elements appended by each sub step are concatenated in declaration order. Any other change to a list (an element removed or reordered) replaces the whole list with the value of that sub step, and logs a conflict warning.
-5. **Removal and `null`** : removing an array key or setting a property to `null` is ignored, the value from before the group is kept.
-6. **Counters** : two sub steps that each increment `$context->count` from 0 both write 1, so the result is 1, not 2. Count in a list (one element per sub step) instead.
+2. **Scalars and objects**: a property a sub step changed takes that sub step's value. When several sub steps change it, the last one in declaration order wins and a `Pipeline parallel context merge conflict` warning is logged. An object mutated in place (for example `$context->order->status = 'paid'`) counts as a change.
+3. **Arrays with string keys**: keys added or changed by each sub step are written, recursively in nested arrays. Two sub steps writing different values to the same key follow rule 2.
+4. **Lists**: elements appended by each sub step are concatenated in declaration order. Any other change to a list (an element removed or reordered) replaces the whole list with the value of that sub step, and logs a conflict warning.
+5. **Removal and `null`**: removing an array key or setting a property to `null` is ignored, the value from before the group is kept.
+6. **Counters**: two sub steps that each increment `$context->count` from 0 both write 1, so the result is 1, not 2. Count in a list (one element per sub step) instead.
 
 Sub steps should therefore avoid writing to the **same** context properties. To isolate writes, prefer dedicated properties per sub step (for example `$context->invoicePdfPath` and `$context->warehouseNotificationId`) that a subsequent step consumes.
 
@@ -110,7 +110,7 @@ When a sub step fails, its snapshot is discarded. The sub steps that succeeded a
 
 ## Per sub step configuration
 
-Each sub step can carry its own configuration via a pre built `StepDefinition` :
+Each sub step can carry its own configuration via a pre built `StepDefinition`:
 
 ```php
 use Vherbaut\LaravelPipelineJobs\Step;
@@ -122,11 +122,11 @@ JobPipeline::parallel([
 ]);
 ```
 
-Pipeline level defaults (`defaultQueue()`, `defaultRetry()`, etc.) apply to sub steps that do not override them. In queued mode, sub steps are pushed on their own queue and connection: the group is dispatched as one batch per (connection, queue) pair, and the next outer step starts once every batch of the group has finished. The mutators `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **cannot** be called immediately after `->parallel(...)` on the builder : they target a single step, but a parallel group aggregates several sub steps potentially with distinct configurations. Apply them to each sub step individually via `Step::make(...)->mutator(...)`.
+Pipeline level defaults (`defaultQueue()`, `defaultRetry()`, etc.) apply to sub steps that do not override them. In queued mode, sub steps are pushed on their own queue and connection: the group is dispatched as one batch per (connection, queue) pair, and the next outer step starts once every batch of the group has finished. The mutators `compensateWith()`, `onQueue()`, `onConnection()`, `sync()`, `retry()`, `backoff()`, `timeout()` **cannot** be called immediately after `->parallel(...)` on the builder: they target a single step, but a parallel group aggregates several sub steps potentially with distinct configurations. Apply them to each sub step individually via `Step::make(...)`, where the compensation mutator is named `withCompensation()` (for example `Step::make(SubStep::class)->withCompensation(Rollback::class)->onQueue('pdf')`).
 
 ## Nesting constraints
 
-A parallel group accepts only **flat sub steps** (class string or `StepDefinition`). The following group compositions are rejected at build time :
+A parallel group accepts only **flat sub steps** (class string or `StepDefinition`). The following group compositions are rejected at build time:
 
 | Attempt | Exception |
 |---------|-----------|
@@ -134,12 +134,12 @@ A parallel group accepts only **flat sub steps** (class string or `StepDefinitio
 | A `NestedPipeline` (sub pipeline) inside a parallel group | `InvalidPipelineDefinition::nestedPipelineInsideParallelGroup()` |
 | A `ConditionalBranch` inside a parallel group | `InvalidPipelineDefinition::conditionalBranchInsideParallelGroup()` |
 
-The reason is the per sub step deep clone of the manifest : these three mechanisms (parallel, nested, branch) each carry cursor and selection invariants that break under N way fan out.
+The reason is the per sub step deep clone of the manifest: these three mechanisms (parallel, nested, branch) each carry cursor and selection invariants that break under N way fan out.
 
-To combine parallel with nested or branch, **put the parallel group inside a sub pipeline** :
+To combine parallel with nested or branch, **put the parallel group inside a sub pipeline**:
 
 ```php
-// Correct : parallel group inside a sub pipeline
+// Correct: parallel group inside a sub pipeline
 JobPipeline::make([
     JobPipeline::nest(JobPipeline::make([
         StepA::class,
@@ -151,7 +151,7 @@ JobPipeline::make([
 
 ## Compensation and hooks
 
-Each sub step can declare its own compensation via `Step::make(SubStep::class)->compensateWith(Rollback::class)`. When the pipeline runs under `FailStrategy::StopAndCompensate` and a sub step fails :
+Each sub step can declare its own compensation via `Step::make(SubStep::class)->withCompensation(Rollback::class)`. When the pipeline runs under `FailStrategy::StopAndCompensate` and a sub step fails:
 
 1. The **already completed** sub steps of the same group are recorded in `$manifest->completedSteps`.
 2. After the failure, the compensation chain walks backwards over all completed outer steps **plus** the completed sub steps of the current group.
@@ -163,11 +163,11 @@ Pipeline level lifecycle hooks (`beforeEachHooks`, `afterEachHooks`, `onStepFail
 
 The `Bus::batch()` dispatch creates N wrapper jobs, each carrying **its own copy** of the manifest. For a group of N sub steps, the batch payload therefore weighs N times the manifest size. This cost only applies during the batch lifetime (until the `finally()` dispatches the next outer step).
 
-NFR11 caps SQS payloads at 256 KB per job. To stay under this limit, keep the context size moderate and prefer loading large blobs (files, documents) through a reference (database ID) rather than by value in the context.
+SQS caps payloads at 256 KB per job. To stay under this limit, keep the context size moderate and prefer loading large blobs (files, documents) through a reference (database ID) rather than by value in the context.
 
 ## Testing
 
-`PipelineFake` records parallel groups in the recorded definition. The dedicated assertion is `assertParallelGroupExecuted(array $expectedClasses, ?int $pipelineIndex = null)` :
+`PipelineFake` records parallel groups in the recorded definition. The dedicated assertion is `assertParallelGroupExecuted(array $expectedClasses, ?int $pipelineIndex = null)`:
 
 ```php
 use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;

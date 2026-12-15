@@ -105,7 +105,7 @@ final class ConditionalBranch
      *  - no branch value is a ParallelStepGroup
      *    (parallelInsideConditionalBranch() on failure).
      *
-     * @param Closure $selector Selector closure typed Closure(PipelineContext): string.
+     * @param Closure $selector Selector closure invoked with the live context; returns the branch key. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch key to branch value (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition); keys must be non-empty, non-whitespace strings.
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      *

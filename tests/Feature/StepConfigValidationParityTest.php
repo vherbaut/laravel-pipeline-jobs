@@ -28,3 +28,19 @@ it('rejects an invalid per step configuration through the array API', function (
     expect(fn () => Step::make(TrackExecutionJobA::class)->{$method}($value))
         ->toThrow(InvalidPipelineDefinition::class, $message);
 })->with('invalid step configurations');
+
+it('points a per step mutator called on an empty builder to its default*() counterpart', function (string $method, string|int $value, string $default): void {
+    expect(fn () => JobPipeline::make()->{$method}($value))
+        ->toThrow(InvalidPipelineDefinition::class, "use {$default}() instead");
+})->with([
+    'onQueue' => ['onQueue', 'orders', 'defaultQueue'],
+    'onConnection' => ['onConnection', 'redis', 'defaultConnection'],
+    'retry' => ['retry', 3, 'defaultRetry'],
+    'backoff' => ['backoff', 5, 'defaultBackoff'],
+    'timeout' => ['timeout', 30, 'defaultTimeout'],
+]);
+
+it('keeps the plain message for sync() on an empty builder, which has no default*() counterpart', function (): void {
+    expect(fn () => JobPipeline::make()->sync())
+        ->toThrow(InvalidPipelineDefinition::class, 'Cannot call sync() on PipelineBuilder before adding a step. Chain sync() after step() or addStep().');
+});

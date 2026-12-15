@@ -102,7 +102,7 @@ Les valeurs par étape priment toujours sur les valeurs par défaut au niveau pi
 
 1. Valeur explicite par étape (`->step(X)->retry(3)`).
 2. Valeur par défaut au niveau pipeline (`->defaultRetry(1)`).
-3. Valeur par défaut du package (pour retry et backoff, `null` signifiant que les valeurs par défaut de Laravel s'appliquent ; pour queue et connexion, les valeurs par défaut configurées dans Laravel).
+3. Valeur par défaut du package (pour retry et backoff, `null` : une seule tentative sans backoff, car le wrapper en queue garde `$tries = 1` quel que soit le `--tries` du worker ; pour queue et connexion, les valeurs par défaut configurées dans Laravel).
 
 Exemple :
 

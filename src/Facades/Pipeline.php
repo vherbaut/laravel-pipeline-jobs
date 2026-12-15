@@ -13,9 +13,9 @@ use Vherbaut\LaravelPipelineJobs\Testing\PipelineFake;
  *
  * @see JobPipeline
  *
- * @method static \Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder make(array<int, class-string> $jobs = [])
- * @method static \Vherbaut\LaravelPipelineJobs\PendingPipelineDispatch dispatch(array<int, class-string> $jobs = [])
- * @method static void listen(class-string $eventClass, array<int, class-string> $jobs, \Closure|null $send = null)
+ * @method static \Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder make(array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition|\Vherbaut\LaravelPipelineJobs\ParallelStepGroup|\Vherbaut\LaravelPipelineJobs\NestedPipeline|\Vherbaut\LaravelPipelineJobs\ConditionalBranch|\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition> $jobs = [])
+ * @method static \Vherbaut\LaravelPipelineJobs\PendingPipelineDispatch dispatch(array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition|\Vherbaut\LaravelPipelineJobs\ParallelStepGroup|\Vherbaut\LaravelPipelineJobs\NestedPipeline|\Vherbaut\LaravelPipelineJobs\ConditionalBranch|\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition> $jobs = [])
+ * @method static void listen(class-string $eventClass, array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition|\Vherbaut\LaravelPipelineJobs\ParallelStepGroup|\Vherbaut\LaravelPipelineJobs\NestedPipeline|\Vherbaut\LaravelPipelineJobs\ConditionalBranch|\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition> $jobs, \Closure|null $send = null)
  * @method static \Vherbaut\LaravelPipelineJobs\ParallelStepGroup parallel(array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition> $jobs)
  * @method static \Vherbaut\LaravelPipelineJobs\NestedPipeline nest(\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition $pipeline, string|null $name = null)
  * @method static \Vherbaut\LaravelPipelineJobs\ConditionalBranch branch(\Closure $selector, array $branches, string|null $name = null)

@@ -58,7 +58,7 @@ Tous les champs de niveau pipeline sont copiés tels quels sur le builder invers
 - Callbacks de niveau pipeline (`onSuccess`, `onFailure`, `onComplete`).
 - Gates d'admission (`rateLimit`, `maxConcurrent`).
 
-La configuration par step portée par chaque `StepDefinition` (queue, retry, `when`, `compensateWith`, etc.) voyage aussi avec le step. Un step portant un prédicat `when()` évalue toujours ce prédicat au runtime contre le contexte vivant, à sa **nouvelle** position dans le pipeline inversé.
+La configuration par step portée par chaque `StepDefinition` (queue, retry, `when`, compensation, etc.) voyage aussi avec le step. Un step portant un prédicat `when()` évalue toujours ce prédicat au runtime contre le contexte vivant, à sa **nouvelle** position dans le pipeline inversé.
 
 ## Interaction avec la compensation
 

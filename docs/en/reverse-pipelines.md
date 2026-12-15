@@ -58,7 +58,7 @@ Every pipeline level field is copied verbatim onto the reversed builder.
 - Pipeline level callbacks (`onSuccess`, `onFailure`, `onComplete`).
 - Admission gates (`rateLimit`, `maxConcurrent`).
 
-Per step configuration on each `StepDefinition` (queue, retry, `when`, `compensateWith`, etc.) also travels with the step. A step with a `when()` predicate still evaluates that predicate at runtime against the live context at its **new** position in the reversed pipeline.
+Per step configuration on each `StepDefinition` (queue, retry, `when`, compensation, etc.) also travels with the step. A step with a `when()` predicate still evaluates that predicate at runtime against the live context at its **new** position in the reversed pipeline.
 
 ## Compensation interaction
 
