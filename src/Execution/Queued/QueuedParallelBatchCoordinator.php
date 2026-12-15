@@ -13,6 +13,7 @@ use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
+use Vherbaut\LaravelPipelineJobs\Exceptions\ContextSerializationFailed;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Execution\CompensationStepJob;
 use Vherbaut\LaravelPipelineJobs\Execution\ParallelContextMerger;
@@ -236,8 +237,7 @@ final class QueuedParallelBatchCoordinator
             $succeededIndices[$i] = Cache::get($succeededKey) === true;
 
             if ($succeededIndices[$i]) {
-                $cached = Cache::get($contextKey);
-                $finalContexts[$i] = $cached instanceof PipelineContext ? $cached : null;
+                $finalContexts[$i] = self::readFinalContext(Cache::get($contextKey), $pipelineId, $groupIndex, $i);
             } else {
                 $finalContexts[$i] = null;
             }
@@ -394,6 +394,39 @@ final class QueuedParallelBatchCoordinator
             PipelineConcurrencyGate::release($manifest->concurrencyKey);
             $manifest->concurrencyKey = null;
         }
+    }
+
+    /**
+     * Rebuild a sub-step's final context from the value read back from the cache.
+     *
+     * ParallelStepJob stores the context as a serialized string so the
+     * round trip does not depend on the store's `serializable_classes`
+     * setting. A PipelineContext instance is still accepted for entries
+     * written by an earlier release. Null means the sub-step ran in a
+     * context-less pipeline. Anything else is unreadable and fails loudly
+     * instead of silently dropping the sub-step's writes.
+     *
+     * @param mixed $cached The raw value returned by Cache::get().
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @param int $subStepIndex The zero-based declaration-order index of the sub-step.
+     * @return PipelineContext|null The sub-step's final context, or null when none was persisted.
+     *
+     * @throws ContextSerializationFailed When the cached value cannot be turned back into a PipelineContext.
+     */
+    private static function readFinalContext(mixed $cached, string $pipelineId, int $groupIndex, int $subStepIndex): ?PipelineContext
+    {
+        if ($cached === null || $cached instanceof PipelineContext) {
+            return $cached;
+        }
+
+        $context = is_string($cached) ? @unserialize($cached) : false;
+
+        if (! $context instanceof PipelineContext) {
+            throw ContextSerializationFailed::forUnreadableParallelContext($pipelineId, $groupIndex, $subStepIndex);
+        }
+
+        return $context;
     }
 
     /**

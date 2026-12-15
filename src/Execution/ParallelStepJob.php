@@ -209,10 +209,13 @@ final class ParallelStepJob implements ShouldQueue
                     self::FINAL_CONTEXT_TTL,
                 );
 
+                // Stored as a serialized string, not as an object: stores
+                // configured with `cache.serializable_classes = false`
+                // (Laravel 13 default) would hand back an incomplete class.
                 if ($this->manifest->context !== null) {
                     Cache::put(
                         self::contextCacheKey($this->manifest->pipelineId, $this->groupIndex, $this->subStepIndex),
-                        $this->manifest->context,
+                        serialize($this->manifest->context),
                         self::FINAL_CONTEXT_TTL,
                     );
                 }

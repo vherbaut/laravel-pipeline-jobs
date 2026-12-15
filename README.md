@@ -138,6 +138,8 @@ php artisan migrate
 
 You can skip this step if you never dispatch parallel groups, or if you only run them synchronously (sync pipelines do not touch `Bus::batch()`).
 
+Queued parallel groups also pass each sub step's context through the Laravel cache, so every worker must share the same cache store (`database`, `redis`, `memcached`). See [Parallel Steps](docs/en/parallel-steps.md).
+
 ## Quick Start
 
 **1. Define a typed context** that carries data through your pipeline:

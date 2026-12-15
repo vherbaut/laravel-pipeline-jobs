@@ -6,6 +6,7 @@ namespace Vherbaut\LaravelPipelineJobs\Tests;
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -121,6 +122,49 @@ abstract class IntegrationTestCase extends TestCase
             $table->integer('created_at');
             $table->integer('finished_at')->nullable();
         });
+    }
+
+    /**
+     * Switch the default cache store to the `database` driver on the shared sqlite connection.
+     *
+     * Creates the `cache` and `cache_locks` tables on demand. Pass
+     * `$serializableClasses = false` to reproduce the Laravel 13 skeleton
+     * default where the cache refuses to unserialize objects (the `array`
+     * store used by default in this harness never serializes, so it hides
+     * every cache round-trip issue).
+     *
+     * @param bool|null $serializableClasses Value of `cache.serializable_classes`; null leaves the framework default.
+     * @return void
+     */
+    protected function useDatabaseCacheStore(?bool $serializableClasses = null): void
+    {
+        if (! Schema::hasTable('cache')) {
+            Schema::create('cache', function (Blueprint $table): void {
+                $table->string('key')->primary();
+                $table->mediumText('value');
+                $table->integer('expiration');
+            });
+
+            Schema::create('cache_locks', function (Blueprint $table): void {
+                $table->string('key')->primary();
+                $table->string('owner');
+                $table->integer('expiration');
+            });
+        }
+
+        config([
+            'cache.default' => 'database',
+            'cache.stores.database' => [
+                'driver' => 'database',
+                'connection' => 'testing',
+                'table' => 'cache',
+                'lock_connection' => 'testing',
+                'lock_table' => 'cache_locks',
+            ],
+            'cache.serializable_classes' => $serializableClasses,
+        ]);
+
+        Cache::forgetDriver('database');
     }
 
     /**

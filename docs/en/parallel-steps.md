@@ -83,6 +83,10 @@ php artisan migrate
 
 Sync pipelines can skip this step.
 
+Queued mode also relies on the Laravel cache: each sub step stores its final context there, and the fan in reads it back. Use a cache store shared by every worker, such as `database`, `redis` or `memcached`. With the `array` store, or a `file` store on several machines, the fan in finds nothing and the writes of the sub steps are lost.
+
+The package stores the context as a serialized string and unserializes it itself, so parallel groups work when `cache.serializable_classes` is `false` (the Laravel 13 default). This unserialize accepts every class, exactly like the queue payload that already carries the same context. A cached value that cannot be read back raises `ContextSerializationFailed`: Laravel reports it through the exception handler and the pipeline stops at the group.
+
 ## Context merging
 
 Each sub step in a group receives a **deep copy** of the context at fan out time. They can freely mutate their own snapshot without stepping on each other. Once all sub steps finish, the snapshots are **merged** into the outer context by `ParallelContextMerger`.

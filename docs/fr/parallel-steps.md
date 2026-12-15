@@ -83,6 +83,10 @@ php artisan migrate
 
 Les pipelines purement synchrones peuvent ignorer cette étape.
 
+Le mode queue s'appuie aussi sur le cache Laravel : chaque sous étape y enregistre son contexte final, que le fan in relit ensuite. Utilisez un store de cache partagé par tous les workers, par exemple `database`, `redis` ou `memcached`. Avec le store `array`, ou un store `file` réparti sur plusieurs machines, le fan in ne trouve rien et les écritures des sous étapes sont perdues.
+
+Le package enregistre le contexte sous forme de chaîne sérialisée et le désérialise lui même : les groupes parallèles fonctionnent donc quand `cache.serializable_classes` vaut `false` (valeur par défaut de Laravel 13). Cette désérialisation accepte toutes les classes, exactement comme le payload de queue qui transporte déjà le même contexte. Une valeur en cache illisible lève `ContextSerializationFailed` : Laravel la remonte au gestionnaire d'exceptions et le pipeline s'arrête au groupe.
+
 ## Fusion du contexte
 
 Chaque sous étape d'un groupe reçoit une **copie profonde** du contexte au moment du fan out. Elles peuvent donc muter leur propre snapshot sans se marcher dessus. Une fois toutes terminées, les snapshots sont **fusionnés** dans le contexte extérieur par `ParallelContextMerger`.
