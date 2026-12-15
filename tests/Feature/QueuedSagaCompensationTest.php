@@ -68,7 +68,7 @@ it('does not dispatch any compensation chain in queued mode when strategy is Sto
     Bus::assertNotDispatched(CompensationStepJob::class);
 });
 
-it('does not dispatch the failing step own compensation when it is declared (AC #3)', function (): void {
+it('does not dispatch the failing step own compensation when it is declared', function (): void {
     Bus::fake();
 
     // Failing step itself declares a compensation; because it never completes,
@@ -251,7 +251,7 @@ it('does not re-dispatch when the final step fails under SkipAndContinue in queu
     Bus::assertNotDispatched(PipelineStepJob::class);
 });
 
-it('exposes failure context to CompensationStepJob handlers across serialization with exception nulled per NFR19', function (): void {
+it('exposes failure context to CompensationStepJob handlers across serialization with exception nulled', function (): void {
     $manifest = PipelineManifest::create(
         stepClasses: [TrackExecutionJobA::class, FailingJob::class],
         context: new SimpleContext,

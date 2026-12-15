@@ -170,7 +170,7 @@ final class SyncParallelGroupRunner
                 PipelineEventDispatcher::fireStepCompleted($manifest, $groupIndex, $subStepClass);
 
                 // Under SkipAndContinue, a sub-step success clears any failure
-                // recorded by an earlier sub-step in the same group (AC #9).
+                // recorded by an earlier sub-step in the same group.
                 $manifest->failureException = null;
                 $manifest->failedStepClass = null;
                 $manifest->failedStepIndex = null;

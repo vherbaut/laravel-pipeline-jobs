@@ -147,7 +147,7 @@ it('queued (sync driver): releases the slot on terminal failure tail', function 
     expect(Cache::get('pipeline:concurrent:slot'))->toBe(0);
 });
 
-// Story 9.3 Task 6.4 — missing queued coverage (added via code-review patch P3).
+// Queued coverage.
 
 it('queued (sync driver): releases the slot on StopAndCompensate failure tail after compensation dispatch', function (): void {
     config()->set('queue.default', 'sync');
@@ -204,7 +204,7 @@ it('queued: releases the slot inline when ContextSerializationFailed is thrown a
     Bus::assertNotDispatched(PipelineStepJob::class);
 });
 
-// Story 9.3 code-review P1 regression — queued failure tail with throwing
+// Regression: queued failure tail with throwing
 // pipeline-level callback still releases the slot via the new finally guard.
 
 it('queued (sync driver): releases the slot even when onFailureCallback throws', function (): void {

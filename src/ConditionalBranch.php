@@ -16,7 +16,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * against the live PipelineContext; its return value looks up the matching
  * branch and that single path executes in place of the branch position. The
  * outer pipeline's position advances exactly once after the selected branch
- * completes (FR26, FR27 — branches converge to the next outer step).
+ * completes (branches converge to the next outer step).
  *
  * ConditionalBranch sits alongside ParallelStepGroup and NestedPipeline in
  * the builder's $steps array as a fourth non-StepDefinition slot type with a
@@ -45,7 +45,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * $failStrategy field is structurally present but IGNORED at execution time
  * (same rule as NestedPipeline::fromDefinition() / fromBuilder()).
  *
- * ## Payload footprint (NFR11)
+ * ## Payload footprint
  *
  * Unlike ParallelStepGroup, a branch does NOT multiply the queued payload
  * at dispatch time. The manifest carries the FULL description of ALL

@@ -34,7 +34,7 @@ use Vherbaut\LaravelPipelineJobs\StepDefinition;
  * key derived from `{pipelineId, groupIndex, subStepIndex}` so the
  * batch-level `then` callback can recover per-sub-step contributions via
  * ParallelContextMerger without requiring any new dependency beyond the
- * illuminate/* cache abstraction (NFR17).
+ * illuminate/* cache abstraction.
  *
  * The wrapper's native $tries stays at 1 so a worker crash between the sub-
  * step's success and the cache write cannot re-run an already-succeeded

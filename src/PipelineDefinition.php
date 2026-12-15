@@ -90,7 +90,7 @@ final class PipelineDefinition
      * nested parallel groups and nested-nested sub-pipelines expand
      * transitively. Conditional branches contribute the MAX flatStepCount
      * across their branch values (conservative upper bound used for
-     * payload budgeting near the 256KB SQS NFR11 boundary — only one
+     * payload budgeting near the 256KB SQS boundary — only one
      * branch runs at execution time, but the max captures the worst case).
      * Non-group entries count as one. Used for observability and test
      * assertions where the expanded job count matters (e.g., "this

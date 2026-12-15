@@ -72,7 +72,7 @@ it('cacheKey namespaces the resolved key under the pipeline:concurrent: prefix',
         ->and(PipelineConcurrencyGate::cacheKey('user:bob'))->toBe('pipeline:concurrent:user:bob');
 });
 
-// Story 9.3 AC #19 — Forbidden release-location pinning guard.
+// Forbidden release-location pinning guard.
 // Asserts PipelineConcurrencyGate::release() is invoked ONLY from approved
 // call-sites. The check is a substring scan over source files, sufficient as
 // a regression-pinning guard (not a runtime mechanism).

@@ -811,7 +811,7 @@ final class FakePipelineBuilder
 
         $this->fake->recordPipeline($definition, $resolvedContext);
 
-        // AC #9: fake mode always returns null; return() applies in recording mode only.
+        // Fake mode always returns null; return() applies in recording mode only.
         return null;
     }
 
@@ -1086,7 +1086,7 @@ final class FakePipelineBuilder
      *
      * Mirrors PipelineBuilder::buildNestedStepClassesPayload() so the
      * RecordingExecutor sees the same discriminator-tagged recursive shape
-     * as SyncExecutor under Pipeline::fake()->recording() (AC #14).
+     * as SyncExecutor under Pipeline::fake()->recording().
      *
      * @param NestedPipeline $nested The nested wrapper whose inner definition is walked.
      *

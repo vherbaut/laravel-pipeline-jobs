@@ -348,7 +348,7 @@ final class PipelineManifest
      * Produce the serialized payload for queue transport.
      *
      * Excludes $failureException by design: Throwable traces hold resources
-     * and closures that are not reliably serializable (NFR19). The invariant
+     * and closures that are not reliably serializable. The invariant
      * "failureException is in-process only" is enforced here structurally, so
      * queue payloads cannot leak the exception even if a caller forgets to
      * null the field before dispatch.

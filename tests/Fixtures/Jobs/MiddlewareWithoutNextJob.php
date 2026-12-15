@@ -8,7 +8,7 @@ use Closure;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 
 /**
- * Middleware-shape fixture that does NOT call $next (Story 9.4 DD #2).
+ * Middleware-shape fixture that does NOT call $next.
  *
  * Pins that pipelines do not honor middleware-style early termination: the
  * pipeline always advances to the next step regardless of whether the

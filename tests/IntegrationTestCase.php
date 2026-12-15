@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Schema;
  * inline from Laravel's native stubs (see
  * vendor/laravel/framework/src/Illuminate/Queue/Console/stubs/batches.stub,
  * jobs.stub, failed_jobs.stub) so the package does not ship a migration
- * file that would pollute consumer projects (NFR17 spirit: zero extra
+ * file that would pollute consumer projects (zero extra
  * dependencies, zero migration-file footprint).
  */
 abstract class IntegrationTestCase extends TestCase

@@ -9,7 +9,7 @@ use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Contracts\CompensableJob;
 
 /**
- * Fixture exercising the two-argument compensate() signature introduced in Story 5.3.
+ * Fixture exercising the two-argument compensate() signature.
  *
  * Records the FailureContext passed by the executor so tests can assert that
  * the failure-context bridge propagates correctly through sync, recording,

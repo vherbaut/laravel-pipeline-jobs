@@ -31,10 +31,10 @@ beforeEach(function (): void {
 });
 
 // -----------------------------------------------------------------------------
-// Task 2 — Sync execution tests for reversed order (AC #3, #9, #11)
+// Sync execution tests for reversed order
 // -----------------------------------------------------------------------------
 
-it('sync: executes flat steps in reversed order under run() (AC #3)', function (Closure $builderFactory): void {
+it('sync: executes flat steps in reversed order under run()', function (Closure $builderFactory): void {
     $builderFactory()
         ->send(new SimpleContext)
         ->run();
@@ -57,7 +57,7 @@ it('sync: executes flat steps in reversed order under run() (AC #3)', function (
         ->reverse(),
 ]);
 
-it('sync: context mutations flow through the reversed order and accumulate correctly (AC #3)', function (): void {
+it('sync: context mutations flow through the reversed order and accumulate correctly', function (): void {
     $context = new SimpleContext;
 
     $result = JobPipeline::make([
@@ -73,7 +73,7 @@ it('sync: context mutations flow through the reversed order and accumulate corre
         ->and($result->count)->toBe(3);
 });
 
-it('sync: reversed pipeline without send() uses the null context pass-through (AC #5)', function (): void {
+it('sync: reversed pipeline without send() uses the null context pass-through', function (): void {
     $result = JobPipeline::make([
         TrackExecutionJobA::class,
         TrackExecutionJobB::class,
@@ -86,7 +86,7 @@ it('sync: reversed pipeline without send() uses the null context pass-through (A
         ]);
 });
 
-it('sync: array-API reverse() and fluent-API reverse() produce the same class-string list (AC #9)', function (): void {
+it('sync: array-API reverse() and fluent-API reverse() produce the same class-string list', function (): void {
     $arrayBuilt = (new PipelineBuilder([
         TrackExecutionJobA::class,
         TrackExecutionJobB::class,
@@ -111,7 +111,7 @@ it('sync: array-API reverse() and fluent-API reverse() produce the same class-st
         ]);
 });
 
-it('sync: mixed API make([A, B])->step(C)->reverse() reverses to [C, B, A] (AC #9)', function (): void {
+it('sync: mixed API make([A, B])->step(C)->reverse() reverses to [C, B, A]', function (): void {
     $built = JobPipeline::make([TrackExecutionJobA::class, TrackExecutionJobB::class])
         ->step(TrackExecutionJobC::class)
         ->reverse()
@@ -126,7 +126,7 @@ it('sync: mixed API make([A, B])->step(C)->reverse() reverses to [C, B, A] (AC #
     ]);
 });
 
-it('sync: reversed pipeline preserves when() conditions (AC #11)', function (bool $active, array $expectedOrder): void {
+it('sync: reversed pipeline preserves when() conditions', function (bool $active, array $expectedOrder): void {
     $context = new SimpleContext;
     $context->active = $active;
 
@@ -150,7 +150,7 @@ it('sync: reversed pipeline preserves when() conditions (AC #11)', function (boo
     ],
 ]);
 
-it('sync: reversed pipeline preserves unless() conditions (AC #11)', function (bool $active, array $expectedOrder): void {
+it('sync: reversed pipeline preserves unless() conditions', function (bool $active, array $expectedOrder): void {
     $context = new SimpleContext;
     $context->active = $active;
 
@@ -175,10 +175,10 @@ it('sync: reversed pipeline preserves unless() conditions (AC #11)', function (b
 ]);
 
 // -----------------------------------------------------------------------------
-// Task 3 — Queued execution tests for reversed order (AC #8)
+// Queued execution tests for reversed order
 // -----------------------------------------------------------------------------
 
-it('queued: reverse()->shouldBeQueued() dispatches the first wrapper against the LAST declared step (AC #8)', function (): void {
+it('queued: reverse()->shouldBeQueued() dispatches the first wrapper against the LAST declared step', function (): void {
     Bus::fake();
 
     JobPipeline::make([
@@ -203,7 +203,7 @@ it('queued: reverse()->shouldBeQueued() dispatches the first wrapper against the
     );
 });
 
-it('queued: reversed pipeline self-dispatches the chain in reversed order via sync driver (AC #8)', function (): void {
+it('queued: reversed pipeline self-dispatches the chain in reversed order via sync driver', function (): void {
     config()->set('queue.default', 'sync');
 
     JobPipeline::make([
@@ -223,7 +223,7 @@ it('queued: reversed pipeline self-dispatches the chain in reversed order via sy
     ]);
 });
 
-it('queued: the dispatched manifest serializes/deserializes with reversed stepClasses intact (AC #8)', function (): void {
+it('queued: the dispatched manifest serializes/deserializes with reversed stepClasses intact', function (): void {
     Bus::fake();
 
     JobPipeline::make([
@@ -249,10 +249,10 @@ it('queued: the dispatched manifest serializes/deserializes with reversed stepCl
 });
 
 // -----------------------------------------------------------------------------
-// Task 4 — Outer-position-only reversal through parallel / nested / branch (AC #4)
+// Outer-position-only reversal through parallel / nested / branch
 // -----------------------------------------------------------------------------
 
-it('reverses around a parallel group: outer reversed, sub-step order preserved (AC #4)', function (): void {
+it('reverses around a parallel group: outer reversed, sub-step order preserved', function (): void {
     $definition = (new PipelineBuilder)
         ->step(TrackExecutionJobA::class)
         ->parallel([TrackExecutionJobB::class, IncrementCountJob::class])
@@ -268,7 +268,7 @@ it('reverses around a parallel group: outer reversed, sub-step order preserved (
         ->and($definition->steps[2]->jobClass)->toBe(TrackExecutionJobA::class);
 });
 
-it('reverses around a nested pipeline: outer reversed, inner definition unchanged (AC #4)', function (): void {
+it('reverses around a nested pipeline: outer reversed, inner definition unchanged', function (): void {
     $inner = JobPipeline::make([TrackExecutionJobB::class, IncrementCountJob::class]);
 
     $definition = (new PipelineBuilder)
@@ -285,7 +285,7 @@ it('reverses around a nested pipeline: outer reversed, inner definition unchange
         ->and($definition->steps[2]->jobClass)->toBe(TrackExecutionJobA::class);
 });
 
-it('reverses around a conditional branch: outer reversed, branches map unchanged (AC #4)', function (): void {
+it('reverses around a conditional branch: outer reversed, branches map unchanged', function (): void {
     $selector = fn (SimpleContext $ctx) => $ctx->name;
 
     $definition = (new PipelineBuilder)
@@ -307,7 +307,7 @@ it('reverses around a conditional branch: outer reversed, branches map unchanged
         ->and($definition->steps[2]->jobClass)->toBe(TrackExecutionJobA::class);
 });
 
-it('end-to-end reversed sync flow with a parallel group: outer [A, parallel(B, C), TrackExecutionJob] reverses to [TrackExecutionJob, parallel(B, C), A] (AC #4)', function (): void {
+it('end-to-end reversed sync flow with a parallel group: outer [A, parallel(B, C), TrackExecutionJob] reverses to [TrackExecutionJob, parallel(B, C), A]', function (): void {
     (new PipelineBuilder)
         ->step(TrackExecutionJobA::class)
         ->parallel([TrackExecutionJobB::class, TrackExecutionJobC::class])
@@ -326,7 +326,7 @@ it('end-to-end reversed sync flow with a parallel group: outer [A, parallel(B, C
     ]);
 });
 
-it('end-to-end reversed sync flow with a nested pipeline: [A, nest(N1, N2), C] reverses to [C, nest(N1, N2), A] (AC #4)', function (): void {
+it('end-to-end reversed sync flow with a nested pipeline: [A, nest(N1, N2), C] reverses to [C, nest(N1, N2), A]', function (): void {
     $inner = JobPipeline::make([TrackExecutionJobB::class, IncrementCountJob::class]);
 
     (new PipelineBuilder)
@@ -345,10 +345,10 @@ it('end-to-end reversed sync flow with a nested pipeline: [A, nest(N1, N2), C] r
 });
 
 // -----------------------------------------------------------------------------
-// Task 5 — Compensation interaction (AC #10)
+// Compensation interaction
 // -----------------------------------------------------------------------------
 
-it('reversed pipeline under StopAndCompensate compensates following the REVERSED execution order (AC #10)', function (): void {
+it('reversed pipeline under StopAndCompensate compensates following the REVERSED execution order', function (): void {
     // Declared: [A (compA), B (compB), Failing]
     // Reversed: [Failing, B (compB), A (compA)]
     // Failing is at reversed position 0, so it fails first; NO steps completed before it,
@@ -368,7 +368,7 @@ it('reversed pipeline under StopAndCompensate compensates following the REVERSED
         ->and(CompensateJobB::$executed)->toBe([]);
 });
 
-it('reversed pipeline under StopAndCompensate: failing step at reversed position 2 compensates the two reversed-order completed steps (AC #10)', function (): void {
+it('reversed pipeline under StopAndCompensate: failing step at reversed position 2 compensates the two reversed-order completed steps', function (): void {
     // Declared: [Failing, B (compB), A (compA)]
     // Reversed: [A (compA), B (compB), Failing]
     // Reversed execution: A runs → B runs → Failing fails at reversed position 2.
@@ -391,7 +391,7 @@ it('reversed pipeline under StopAndCompensate: failing step at reversed position
         ->and(CompensateJobA::$executed)->toBe([CompensateJobA::class]);
 });
 
-it('parity: forward vs reversed pipeline under StopAndCompensate yields compensation chains ordered by chosen execution order (AC #10)', function (): void {
+it('parity: forward vs reversed pipeline under StopAndCompensate yields compensation chains ordered by chosen execution order', function (): void {
     // Forward pipeline: [A (compA), B (compB), Failing] — A runs, B runs, Failing fails.
     // Compensation chain under StopAndCompensate = reverse of completed = [compB, compA].
     expect(fn () => (new PipelineBuilder)

@@ -3,15 +3,13 @@
 declare(strict_types=1);
 
 /*
- * Story 9.4 — Alternative Step Interfaces (Middleware & Actions).
+ * Alternative Step Interfaces (Middleware & Actions).
  *
- * Covers FR44 (middleware contract `handle($passable, Closure $next)`) and
- * FR45 (invokable Action contract `__invoke()`). Tests pin sync + queued
- * execution and integration with hooks (Story 6.x), pipeline-level callbacks
- * (Story 6.2), events (Story 9.1), per-step config (Stories 7.1/7.2),
- * conditional execution (Story 4.1), branching (Story 8.3), parallel groups
- * (Story 8.1), nested pipelines (Story 8.2), and admission-control gates
- * (Story 9.3).
+ * Covers the middleware contract (`handle($passable, Closure $next)`) and
+ * the invokable Action contract (`__invoke()`). Tests pin sync + queued
+ * execution and integration with hooks, pipeline-level callbacks, events,
+ * per-step config, conditional execution, branching, parallel groups,
+ * nested pipelines, and admission-control gates.
  */
 
 use Illuminate\Support\Facades\Bus;
@@ -61,7 +59,7 @@ dataset('dualApi', [
 ]);
 
 // -----------------------------------------------------------------------------
-// AC #2 / #3 — single-shape execution + dual API parity
+// Single-shape execution + dual API parity
 // -----------------------------------------------------------------------------
 
 it('runs a single middleware-shape step and mutates context', function (Closure $factory): void {
@@ -81,7 +79,7 @@ it('runs a single Action-shape step and mutates context', function (Closure $fac
 })->with('dualApi');
 
 // -----------------------------------------------------------------------------
-// AC #2 — middleware $passable / next contract details
+// Middleware $passable / next contract details
 // -----------------------------------------------------------------------------
 
 it('forwards the same context instance to middleware as $passable', function (): void {
@@ -122,7 +120,7 @@ it('runs a middleware step that does not call $next without erroring', function 
 });
 
 // -----------------------------------------------------------------------------
-// AC #3 — Action context binding (named param + DI mix + trait)
+// Action context binding (named param + DI mix + trait)
 // -----------------------------------------------------------------------------
 
 it('binds the live context to an Action via the named "context" parameter', function (): void {
@@ -146,7 +144,7 @@ it('runs an Action with a container DI dependency alongside the named context', 
 });
 
 // -----------------------------------------------------------------------------
-// AC #12 — InteractsWithPipeline trait works for both new shapes
+// InteractsWithPipeline trait works for both new shapes
 // -----------------------------------------------------------------------------
 
 it('honors InteractsWithPipeline on a middleware-shape step', function (): void {
@@ -166,7 +164,7 @@ it('honors InteractsWithPipeline on an Action-shape step', function (): void {
 });
 
 // -----------------------------------------------------------------------------
-// AC #2 / #3 / #22 — mixed pipeline executes in declared order, dual API
+// Mixed pipeline executes in declared order, dual API
 // -----------------------------------------------------------------------------
 
 it('runs a mixed (handle + middleware + action) pipeline in declared order', function (Closure $factory): void {
@@ -193,7 +191,7 @@ it('runs a mixed (handle + middleware + action) pipeline in declared order', fun
 ]);
 
 // -----------------------------------------------------------------------------
-// AC #4 — invalid class detection at call time
+// Invalid class detection at call time
 // -----------------------------------------------------------------------------
 
 it('throws InvalidPipelineDefinition when a step class lacks handle() and __invoke()', function (): void {
@@ -201,7 +199,7 @@ it('throws InvalidPipelineDefinition when a step class lacks handle() and __invo
         ->toThrow(StepExecutionFailed::class);
 });
 
-it('wraps the underlying InvalidPipelineDefinition with the documented AC #4 message', function (): void {
+it('wraps the underlying InvalidPipelineDefinition with the documented message', function (): void {
     try {
         JobPipeline::make([InvalidStepClass::class])->send(new SimpleContext)->run();
         $this->fail('Expected exception not thrown.');
@@ -213,7 +211,7 @@ it('wraps the underlying InvalidPipelineDefinition with the documented AC #4 mes
 });
 
 // -----------------------------------------------------------------------------
-// AC #17 — conditional execution (Step::when / Step::unless)
+// Conditional execution (Step::when / Step::unless)
 // -----------------------------------------------------------------------------
 
 it('skips a middleware-shape step under Step::when() when condition is false', function (Closure $factory): void {
@@ -240,7 +238,7 @@ it('skips an Action-shape step under Step::unless() when condition is true', fun
 });
 
 // -----------------------------------------------------------------------------
-// AC #18 — conditional branching accepts middleware/action branch values
+// Conditional branching accepts middleware/action branch values
 // -----------------------------------------------------------------------------
 
 it('routes through a branch returning the middleware key', function (): void {
@@ -272,7 +270,7 @@ it('routes through a branch returning the action key', function (): void {
 });
 
 // -----------------------------------------------------------------------------
-// AC #19 — parallel groups accept middleware/action sub-steps
+// Parallel groups accept middleware/action sub-steps
 // -----------------------------------------------------------------------------
 
 it('runs middleware + action sub-steps inside parallel() (sync)', function (): void {
@@ -290,7 +288,7 @@ it('runs middleware + action sub-steps inside parallel() (sync)', function (): v
 });
 
 // -----------------------------------------------------------------------------
-// AC #20 — nested pipelines accept middleware/action inner steps
+// Nested pipelines accept middleware/action inner steps
 // -----------------------------------------------------------------------------
 
 it('runs middleware + action inner steps inside nest() (sync)', function (): void {
@@ -308,7 +306,7 @@ it('runs middleware + action inner steps inside nest() (sync)', function (): voi
 });
 
 // -----------------------------------------------------------------------------
-// AC #13 — per-step lifecycle hooks fire for middleware + action shapes
+// Per-step lifecycle hooks fire for middleware + action shapes
 // -----------------------------------------------------------------------------
 
 it('fires beforeEach + afterEach hooks for a middleware-shape step', function (): void {
@@ -350,7 +348,7 @@ it('fires beforeEach + afterEach hooks for an Action-shape step', function (): v
 });
 
 // -----------------------------------------------------------------------------
-// AC #14 — pipeline-level onSuccess + onComplete fire for both shapes
+// Pipeline-level onSuccess + onComplete fire for both shapes
 // -----------------------------------------------------------------------------
 
 it('fires onSuccess + onComplete callbacks for a middleware-only pipeline', function (): void {
@@ -386,7 +384,7 @@ it('fires onSuccess + onComplete callbacks for an action-only pipeline', functio
 });
 
 // -----------------------------------------------------------------------------
-// AC #15 — events carry the correct step class for both shapes
+// Events carry the correct step class for both shapes
 // -----------------------------------------------------------------------------
 
 it('dispatches PipelineStepCompleted carrying the middleware step class', function (): void {
@@ -418,7 +416,7 @@ it('dispatches PipelineStepCompleted carrying the Action step class', function (
 });
 
 // -----------------------------------------------------------------------------
-// AC #16 — per-step retry/onQueue/sync apply to wrapper, transparent to shape
+// Per-step retry/onQueue/sync apply to wrapper, transparent to shape
 // -----------------------------------------------------------------------------
 
 it('honors per-step retry on a middleware-shape step', function (): void {
@@ -479,7 +477,7 @@ it('honors ->sync() on a middleware-shape step inside a queued pipeline', functi
 });
 
 // -----------------------------------------------------------------------------
-// Queued mode (sync queue driver) — Story 9.4 AC #16, #19, #20 + 9.3 composition
+// Queued mode (sync queue driver), including admission gates composition
 // -----------------------------------------------------------------------------
 
 describe('queued mode', function (): void {
@@ -549,7 +547,7 @@ describe('queued mode', function (): void {
             ->and(ActionEnrichJob::$invocations)->toBe(1);
     });
 
-    it('composes Story 9.3 admission gates with middleware-shape steps (regression)', function (): void {
+    it('composes admission gates with middleware-shape steps (regression)', function (): void {
         $context = new SimpleContext;
 
         JobPipeline::make()

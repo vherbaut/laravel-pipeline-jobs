@@ -143,7 +143,7 @@ final class PipelineStepJob implements ShouldQueue
      *   an error, then rethrows to halt the chain.
      * - SkipAndContinue: logs a warning, advances past the failed step,
      *   clears the in-process Throwable reference before forward dispatch
-     *   (NFR19 belt-and-suspenders), dispatches the next PipelineStepJob
+     *   (belt-and-suspenders), dispatches the next PipelineStepJob
      *   when more steps remain, and returns successfully. The wrapper is
      *   not marked failed. A later successful step clears the recorded
      *   failure fields; a later failure overwrites them.
@@ -155,7 +155,7 @@ final class PipelineStepJob implements ShouldQueue
      *   immediately before app()->call([$job, 'handle']).
      * - afterEach: fires INSIDE the try block, after handle() returns
      *   successfully, so a throwing afterEach is caught and routed
-     *   through the standard failure path (AC #6 symmetry with SyncExecutor).
+     *   through the standard failure path (symmetry with SyncExecutor).
      * - onStepFailed: fires inside the catch block after failure-field
      *   recording on the manifest and BEFORE FailStrategy branching.
      *
@@ -164,7 +164,7 @@ final class PipelineStepJob implements ShouldQueue
      * - On the last wrapper's successful completion (currentStepIndex has
      *   advanced past the last step), onSuccess fires first, then onComplete.
      *   Under SkipAndContinue the pipeline reaches this tail regardless of
-     *   intermediate skipped steps (AC #10).
+     *   intermediate skipped steps.
      * - On a failing wrapper under StopImmediately / StopAndCompensate,
      *   onFailure fires AFTER onStepFailed, AFTER the compensation chain is
      *   DISPATCHED (queued compensation jobs execute on their own workers
@@ -379,7 +379,7 @@ final class PipelineStepJob implements ShouldQueue
                 'exception' => $cause->getMessage(),
             ]);
 
-            // NFR19: clear the non-serializable Throwable before dispatching
+            // Clear the non-serializable Throwable before dispatching
             // the next wrapper job so the downstream queue payload stays
             // serializable even outside the structural __serialize guard.
             $this->manifest->failureException = null;

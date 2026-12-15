@@ -13,19 +13,19 @@ use Vherbaut\LaravelPipelineJobs\Testing\PipelineFake;
  * Reflection-based parity test ensuring PendingPipelineDispatch exposes every
  * non-terminal public method declared on PipelineBuilder.
  *
- * When a future story adds a new fluent method to PipelineBuilder, this test
+ * When a future change adds a new fluent method to PipelineBuilder, this test
  * fails until the proxy is mirrored onto PendingPipelineDispatch. The allowlist
- * below captures the methods intentionally excluded from the dispatch surface
- * per AC #6 / AC #7 of Story 7.3 and the wrapper's own lifecycle methods.
+ * below captures the methods intentionally excluded from the dispatch surface,
+ * and the wrapper's own lifecycle methods.
  */
 
 /** Methods on PipelineBuilder that must NOT be proxied (spec-mandated exclusions). */
 const DISPATCH_PROXY_EXCLUDED_BUILDER_METHODS = [
-    'run',          // dispatch() IS the execution verb (AC #6)
-    'build',        // internal definition verb (AC #7)
-    'toListener',   // listen() is the registration verb (AC #7)
-    'return',       // dispatch() discards the return value (AC #6)
-    'getContext',   // context inspection belongs on a retained builder (AC #7)
+    'run',          // dispatch() IS the execution verb
+    'build',        // internal definition verb
+    'toListener',   // listen() is the registration verb
+    'return',       // dispatch() discards the return value
+    'getContext',   // context inspection belongs on a retained builder
 ];
 
 /** Non-proxy methods on PendingPipelineDispatch (lifecycle + control, not mirrored from the builder). */
@@ -65,7 +65,7 @@ it('PendingPipelineDispatch does NOT expose any of the excluded terminal builder
 
     foreach (DISPATCH_PROXY_EXCLUDED_BUILDER_METHODS as $excluded) {
         expect($wrapperMethods)->not->toContain($excluded, sprintf(
-            'PendingPipelineDispatch must not expose the terminal method %s() per AC #6/#7.',
+            'PendingPipelineDispatch must not expose the terminal method %s().',
             $excluded,
         ));
     }

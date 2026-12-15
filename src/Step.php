@@ -81,8 +81,8 @@ final class Step
      * immediately before the branch position would execute; its return value
      * looks up the matching branch in the $branches map and the selected
      * value executes in place of the branch position. After the selected
-     * branch completes, execution converges back to the next outer step
-     * (FR26, FR27). Branch values may be class-strings, pre-built
+     * branch completes, execution converges back to the next outer step.
+     * Branch values may be class-strings, pre-built
      * StepDefinition instances, NestedPipeline instances, PipelineBuilder
      * instances (auto-wrapped), or PipelineDefinition instances (auto-wrapped);
      * ParallelStepGroup values are rejected at factory time.

@@ -21,7 +21,7 @@ use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
  * runs on its own worker in reverse order. Short-circuits to no dispatch
  * when no completed step declared a compensation.
  *
- * NFR19: Clears the non-serializable Throwable from the manifest BEFORE
+ * Clears the non-serializable Throwable from the manifest BEFORE
  * `Bus::chain()` serializes each CompensationStepJob's payload so queued
  * compensations never fail deserialization. The wrapped jobs share the same
  * manifest reference, so nulling here protects every queued compensation
@@ -53,7 +53,7 @@ final class QueuedCompensationDispatcher
             return;
         }
 
-        // NFR19: clear the non-serializable throwable before Bus::chain serializes the payloads.
+        // Clear the non-serializable throwable before Bus::chain serializes the payloads.
         $manifest->failureException = null;
 
         try {

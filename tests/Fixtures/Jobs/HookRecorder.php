@@ -34,8 +34,8 @@ final class HookRecorder
      * Captures the sequence of `onSuccess`, `onFailure`, and `onComplete`
      * invocations across sync, queued, and recording executors. Tests rely
      * on this array both for firing-count assertions (count) and for
-     * ordering assertions (index) between Story 6.1 per-step hooks and
-     * Story 6.2 pipeline-level callbacks.
+     * ordering assertions (index) between per-step hooks and
+     * pipeline-level callbacks.
      *
      * @var array<int, string>
      */
@@ -57,7 +57,7 @@ final class HookRecorder
      *
      * Mirrors $capturedException as a singular slot: integration tests that
      * need to assert whether callbacks observed a null or populated context
-     * (e.g. AC #6 context-less fan-in) store the first argument into this
+     * (e.g. context-less fan-in) store the first argument into this
      * static from inside a SerializableClosure-friendly callback body.
      * Cleared by reset(). A boolean companion $contextWasCaptured records
      * whether any callback fired so tests can distinguish "null context

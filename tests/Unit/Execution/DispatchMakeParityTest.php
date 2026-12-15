@@ -87,7 +87,7 @@ it('parity (queued): make and dispatch produce identical PipelineStepJob manifes
         ->and($jobFromMake->timeout)->toBe($jobFromDispatch->timeout);
 });
 
-it('parity: return() is NOT proxied on the dispatch wrapper (regression guard for AC #6)', function (): void {
+it('parity: return() is NOT proxied on the dispatch wrapper (regression guard)', function (): void {
     Pipeline::fake();
 
     expect(fn () => Pipeline::dispatch([TrackExecutionJobA::class])->return(fn () => null))

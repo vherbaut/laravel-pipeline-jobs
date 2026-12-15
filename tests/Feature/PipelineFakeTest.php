@@ -334,9 +334,9 @@ it('pipeline-level: onFailure(FailStrategy) still routes through the fake', func
 });
 
 it('pipeline-level: recording mode under SkipAndContinue fires onSuccess and onComplete, not onFailure', function (): void {
-    // P3 regression: RecordingExecutor previously had no SkipAndContinue
+    // Regression: RecordingExecutor previously had no SkipAndContinue
     // branch — under a failing step with SkipAndContinue it fired onFailure
-    // and threw StepExecutionFailed, violating AC #10 / AC #13. The fix
+    // and threw StepExecutionFailed, unlike SyncExecutor. The fix
     // mirrors SyncExecutor by clearing failureException, advancing past
     // the failed step, and continuing to the success tail.
     Pipeline::fake()->recording();
@@ -750,7 +750,7 @@ it('Pipeline::fake()->recording() fires pipeline events when dispatchEvents() is
 
 // FakePipelineBuilder::reverse() passthrough
 
-it('Pipeline::fake()->make([A, B, C])->reverse() records the pipeline with reversed step order (AC #14)', function (): void {
+it('Pipeline::fake()->make([A, B, C])->reverse() records the pipeline with reversed step order', function (): void {
     Pipeline::fake();
 
     Pipeline::make([
@@ -766,7 +766,7 @@ it('Pipeline::fake()->make([A, B, C])->reverse() records the pipeline with rever
     ]);
 });
 
-it('Pipeline::fake()->recording()->make([A, B, C])->reverse()->run() executes reversed sub-steps in reversed order (AC #15)', function (): void {
+it('Pipeline::fake()->recording()->make([A, B, C])->reverse()->run() executes reversed sub-steps in reversed order', function (): void {
     Pipeline::fake()->recording();
     TrackExecutionJob::$executionOrder = [];
 
@@ -789,7 +789,7 @@ it('Pipeline::fake()->recording()->make([A, B, C])->reverse()->run() executes re
     ]);
 });
 
-it('FakePipelineBuilder::reverse() returns a NEW fake builder instance distinct from the receiver (AC #14)', function (): void {
+it('FakePipelineBuilder::reverse() returns a NEW fake builder instance distinct from the receiver', function (): void {
     Pipeline::fake();
 
     $original = Pipeline::make([
@@ -803,7 +803,7 @@ it('FakePipelineBuilder::reverse() returns a NEW fake builder instance distinct 
         ->and($reversed)->not->toBe($original);
 });
 
-it('Pipeline::fake()->recording()->reverse() with dispatchEvents() fires PipelineStepCompleted in reversed order (AC #15)', function (): void {
+it('Pipeline::fake()->recording()->reverse() with dispatchEvents() fires PipelineStepCompleted in reversed order', function (): void {
     Pipeline::fake()->recording();
     Event::fake([
         PipelineStepCompleted::class,

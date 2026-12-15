@@ -10,7 +10,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * Immutable value object representing a pipeline nested as a single step within another pipeline.
  *
  * Nested pipelines let developers compose complex workflows from reusable
- * pipeline building blocks (FR4). The inner PipelineDefinition executes
+ * pipeline building blocks. The inner PipelineDefinition executes
  * sequentially within its outer position: all inner steps share the outer
  * PipelineContext, and their completed class names append flat onto the
  * outer manifest's $completedSteps list so saga compensation operates over
@@ -32,7 +32,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * strategies across levels would yield confusing saga semantics where one
  * inner-step failure might skip while its outer chain compensates.
  *
- * ## Payload footprint (NFR11)
+ * ## Payload footprint
  *
  * Unlike ParallelStepGroup, a nested pipeline does NOT multiply the queued
  * payload by N. The inner definition contributes ONE recursive serialized

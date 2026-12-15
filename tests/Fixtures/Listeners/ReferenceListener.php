@@ -12,7 +12,7 @@ use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Jobs\TrackExecutionJobA;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Jobs\TrackExecutionJobB;
 
 /**
- * Hand-written reference listener used by the NFR3 parity test.
+ * Hand-written reference listener used by the parity test.
  *
  * Performs the same manifest build + SyncExecutor invocation that
  * PipelineBuilder::toListener() wraps, so the parity test can diff

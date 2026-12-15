@@ -219,7 +219,7 @@ it('fires onStepFailed under StopAndCompensate before compensation runs', functi
         CompensateJobA::$onHandle = null;
     }
 
-    // AC #9: onStepFailed fires once for FailingJob, BEFORE the reverse
+    // onStepFailed fires once for FailingJob, BEFORE the reverse
     // compensation chain invokes CompensateJobA for the completed
     // TrackExecutionJobA step.
     expect($events)->toBe([
@@ -277,11 +277,11 @@ it('treats a throwing afterEach as a step failure and does not markStepCompleted
     $caughtExceptions = [];
 
     // Pipeline::fake()->recording() routes through RecordingExecutor, which
-    // pushes to executedSteps AFTER markStepCompleted (AC #10 parity with
+    // pushes to executedSteps AFTER markStepCompleted (parity with
     // SyncExecutor). The fake records the pipeline state before rethrowing
     // StepExecutionFailed, so we can inspect executedSteps. A throwing
     // afterEach must leave executedSteps empty for the current step,
-    // proving AC #6 load-bearing semantic: the step was NOT marked
+    // proving the load-bearing semantic: the step was NOT marked
     // completed even though handle() ran.
     Pipeline::fake()->recording();
 
@@ -340,7 +340,7 @@ it('aborts subsequent onStepFailed hooks when one throws', function (): void {
     expect($secondHookCalls)->toBe(0); // Second hook must not fire.
 });
 
-// --- Story 6.2: Pipeline-level callbacks (sync mode) ---
+// --- Pipeline-level callbacks (sync mode) ---
 
 it('pipeline-level: fires onSuccess once on sync pipeline success', function (): void {
     (new PipelineBuilder([TrackExecutionJobA::class, TrackExecutionJobB::class]))
@@ -409,7 +409,7 @@ it('pipeline-level: fires onFailure after compensation under StopAndCompensate',
         CompensateJobA::$onHandle = null;
     }
 
-    // AC #11: compensation runs BEFORE pipeline-level onFailure under sync mode.
+    // Compensation runs BEFORE pipeline-level onFailure under sync mode.
     expect(HookRecorder::$fired)->toBe(['compensate', 'onFailure']);
 });
 
@@ -432,7 +432,7 @@ it('pipeline-level: does NOT fire onFailure under SkipAndContinue', function ():
 });
 
 it('pipeline-level: does NOT fire pipeline-level callbacks when none are registered', function (): void {
-    // Zero-overhead fast path (AC #6, FR37, NFR2). Assertion is the absence
+    // Zero-overhead fast path. Assertion is the absence
     // of side effects plus the existing test suite remaining green. This
     // test proves that the null-guard branch in firePipelineCallback()
     // executes without touching the HookRecorder.
@@ -456,7 +456,7 @@ it('pipeline-level: preserves onStepFailed firing before pipeline onFailure unde
 
     expect($run)->toThrow(StepExecutionFailed::class);
 
-    // AC #2: onStepFailed fires BEFORE pipeline-level onFailure.
+    // onStepFailed fires BEFORE pipeline-level onFailure.
     expect(HookRecorder::$fired)->toBe(['onStepFailed', 'onFailure']);
 });
 
@@ -500,7 +500,7 @@ it('pipeline-level: onFailure throw wraps as StepExecutionFailed with callback a
             ->and($e->originalStepException->getMessage())->toBe('Job failed intentionally');
     }
 
-    // AC #12: onComplete is NOT called when onFailure throws.
+    // onComplete is NOT called when onFailure throws.
     expect(HookRecorder::$fired)->toBe([]);
 });
 
@@ -523,7 +523,7 @@ it('pipeline-level: onComplete-after-onFailure throw wraps as StepExecutionFaile
             ->and($e->originalStepException->getMessage())->toBe('Job failed intentionally');
     }
 
-    // AC #12 failure path: onFailure succeeded, onComplete's throw replaces the
+    // onFailure succeeded, onComplete's throw replaces the
     // intended StepExecutionFailed rethrow via forCallbackFailure so the
     // original step exception stays observable on $originalStepException.
     expect(HookRecorder::$fired)->toBe(['onFailure']);

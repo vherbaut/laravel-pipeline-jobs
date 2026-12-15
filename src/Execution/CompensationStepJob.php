@@ -38,7 +38,7 @@ use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepQueueJob;
  * chain are not executed (each wrapper also has tries = 1). Sync compensation
  * (SyncExecutor::runCompensationChain) swallows per-compensation exceptions
  * and continues. Unification with the CompensationFailed events + logging
- * path (NFR6) is deferred; operators should not rely on best-effort
+ * path is deferred; operators should not rely on best-effort
  * rollback in queued mode today. A compensation that calls fail() or release()
  * is reported without halting the chain.
  *
@@ -89,7 +89,7 @@ final class CompensationStepJob implements ShouldQueue
      * Exceptions propagate to Laravel's native queue failure handling so the
      * job is recorded in failed_jobs. The wrapper caps $tries to 1 (see
      * property PHPDoc) so a single throw also halts the surrounding
-     * Bus::chain() and the remaining compensations are skipped (NFR5,
+     * Bus::chain() and the remaining compensations are skipped (a
      * documented divergence vs. sync best-effort — see class PHPDoc).
      *
      * @return void
@@ -136,7 +136,7 @@ final class CompensationStepJob implements ShouldQueue
      * Laravel queue lifecycle hook fired after the wrapper exhausts its tries.
      *
      * Because $tries = 1, this method runs immediately after the first throw
-     * from handle(). Delegates to the shared NFR6 observability emitter,
+     * from handle(). Delegates to the shared observability emitter,
      * which writes a structured
      * `Log::error('Pipeline compensation failed after retries', [...])` line
      * and dispatches a `CompensationFailed` event carrying the compensation
@@ -146,8 +146,8 @@ final class CompensationStepJob implements ShouldQueue
      * The `failedStepClass` is forwarded verbatim (possibly null) from the
      * manifest; event subscribers must handle the null case defensively. The
      * original step exception is always null here because the manifest
-     * crosses the queue serialization boundary with Throwables excluded per
-     * NFR19. Operators should treat the compensationException as primary and
+     * crosses the queue serialization boundary with Throwables
+     * excluded. Operators should treat the compensationException as primary and
      * correlate with logs emitted by the earlier failed step via pipelineId.
      *
      * @param Throwable $exception The compensation throwable captured by Laravel's queue worker.

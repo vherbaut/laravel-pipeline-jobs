@@ -190,8 +190,8 @@ final class RecordingExecutor implements PipelineExecutor
 
                 // A throwing onStepFailed bypasses the FailStrategy
                 // branching (no compensation) and is wrapped
-                // as StepExecutionFailed to mirror SyncExecutor (AC #10
-                // recording/sync parity).
+                // as StepExecutionFailed to mirror SyncExecutor
+                // (recording/sync parity).
                 try {
                     StepInvoker::fireHooks(
                         $manifest->onStepFailedHooks,
@@ -264,7 +264,7 @@ final class RecordingExecutor implements PipelineExecutor
 
                 // PipelineCompleted fires at the terminal failure exit
                 // of the recording top-level flat-step path
-                // (parity with SyncExecutor AC #8).
+                // (parity with SyncExecutor).
                 PipelineEventDispatcher::fireCompleted($manifest);
 
                 throw StepExecutionFailed::forStep(
@@ -292,7 +292,7 @@ final class RecordingExecutor implements PipelineExecutor
      * Replay a parallel group's sub-steps sequentially in recording mode.
      *
      * Mirrors SyncExecutor::executeParallelGroup() exactly so Pipeline::fake()->recording()
-     * observes the same sequential-sync semantics (AC #14). Each sub-step's
+     * observes the same sequential-sync semantics. Each sub-step's
      * completion is recorded in $this->executedSteps and a context snapshot
      * is captured after its successful run. Failure handling matches the
      * single-step failure path (onStepFailed, FailStrategy branching) with
@@ -471,7 +471,7 @@ final class RecordingExecutor implements PipelineExecutor
      * Replay a nested-pipeline group's inner steps sequentially in recording mode.
      *
      * Mirrors SyncExecutor::executeNestedPipeline() so Pipeline::fake()->recording()
-     * observes the same sequential-sync semantics (AC #14). Each inner
+     * observes the same sequential-sync semantics. Each inner
      * step's completion is recorded in $this->executedSteps and a context
      * snapshot is captured after its successful run. Failure handling
      * matches the single-step failure path (onStepFailed, FailStrategy
@@ -480,7 +480,7 @@ final class RecordingExecutor implements PipelineExecutor
      * position for downstream diagnostics.
      *
      * Parallel sub-groups inside the nested pipeline recurse through
-     * executeParallelGroup() (parallel-inside-nested is supported per AC #1).
+     * executeParallelGroup() (parallel-inside-nested is supported).
      * Nested-inside-nested entries recurse through this helper.
      *
      * The outer pipeline's hooks and callbacks govern; the inner

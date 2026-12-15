@@ -323,7 +323,7 @@ final class PipelineBuilder
      * before wrapping them via JobPipeline::branch([...]).
      *
      * Branches converge to the next outer step after the selected branch
-     * completes (FR26, FR27). The selector is guaranteed to run EXACTLY
+     * completes. The selector is guaranteed to run EXACTLY
      * ONCE per branch traversal (sync inline, queued on the branch wrapper
      * before the next wrapper dispatches).
      *
@@ -951,7 +951,7 @@ final class PipelineBuilder
      *
      * Zero-overhead contract: when no onSuccess callback is registered, the
      * executor performs no callback check on the success tail beyond a
-     * single null-guard (FR37, NFR2).
+     * single null-guard.
      *
      * Closures cross the queue boundary via SerializableClosure when the
      * pipeline runs queued; non-serializable closures produce the standard
@@ -1021,7 +1021,7 @@ final class PipelineBuilder
      *
      * Zero-overhead contract: when no beforeEach hooks are registered, the
      * executor performs no hook iteration and no SerializableClosure
-     * unwrap (FR37, NFR2). Hooks do NOT fire for steps skipped via
+     * unwrap. Hooks do NOT fire for steps skipped via
      * when()/unless() conditions.
      *
      * A throwing beforeEach is treated as a step failure: the step's
@@ -1161,7 +1161,7 @@ final class PipelineBuilder
      *   throws InvalidPipelineDefinition::emptySteps() at build() time per
      *   the existing contract; no new exception is introduced.
      * - Single-step receiver: [A]->reverse()->build()->steps equals [A] by
-     *   value; identity check from @see AC #2 still requires a NEW builder
+     *   value; identity check still requires a NEW builder
      *   instance.
      *
      * Condition and compensation preservation:
@@ -1307,7 +1307,7 @@ final class PipelineBuilder
 
         if ($definition->shouldBeQueued) {
             try {
-                // AC #4: queued mode always returns null; return() is sync-only.
+                // Queued mode always returns null; return() is sync-only.
                 return (new QueuedExecutor)->execute($definition, $manifest);
             } catch (Throwable $dispatchException) {
                 // Dispatch failure (validation, serialization, queue

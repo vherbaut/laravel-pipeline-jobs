@@ -23,8 +23,8 @@ use Throwable;
  *   single attempt (tries = 1).
  *
  * The event fires unconditionally on compensation failure, independent of any
- * user opt-in to pipeline events. Compensation failure is operational alerting
- * (NFR6): users who haven't subscribed to the happy-path events still need to
+ * user opt-in to pipeline events. Compensation failure is operational alerting:
+ * users who haven't subscribed to the happy-path events still need to
  * know when a rollback fails.
  */
 final class CompensationFailed
@@ -35,7 +35,7 @@ final class CompensationFailed
      * @param string $pipelineId Unique identifier of the pipeline run whose compensation failed.
      * @param string $compensationClass Fully qualified class name of the compensation job that threw.
      * @param string|null $failedStepClass Fully qualified class name of the original failing step that triggered the compensation chain, or null when the manifest never recorded the failing step (defensive path for manually constructed manifests in tests).
-     * @param Throwable|null $originalException Throwable raised by the failing step. Null in queued compensation because Throwables are excluded from serialized queue payloads (NFR19).
+     * @param Throwable|null $originalException Throwable raised by the failing step. Null in queued compensation because Throwables are excluded from serialized queue payloads.
      * @param Throwable $compensationException Throwable raised by the compensation job itself; always non-null since the event only fires on compensation failure.
      * @return void
      */

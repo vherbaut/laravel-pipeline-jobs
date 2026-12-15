@@ -38,7 +38,7 @@ final class JobPipeline
      * callback result is needed, prefer Pipeline::make($jobs)->send($ctx)->run()
      * which returns the value directly. The dispatch() verb eagerly executes on
      * destruction and discards the return value; any exception raised during
-     * execution still propagates out of the destructor call site (AC #11).
+     * execution still propagates out of the destructor call site.
      *
      * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Job class names, step definitions, parallel groups, nested pipelines, conditional branches or builders, in execution order.
      * @return PendingPipelineDispatch A wrapper that auto-runs on destruction.
@@ -115,7 +115,7 @@ final class JobPipeline
      * array as a single logical position; at execution time the selector is
      * evaluated once against the live PipelineContext and the matching branch
      * value executes in place of the branch position. After completion,
-     * execution converges back to the next outer step (FR26, FR27).
+     * execution converges back to the next outer step.
      *
      * Branch values may be class-strings, pre-built StepDefinition
      * instances, NestedPipeline instances, PipelineBuilder instances

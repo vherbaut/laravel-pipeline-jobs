@@ -9,7 +9,7 @@ use Vherbaut\LaravelPipelineJobs\Concerns\InteractsWithPipeline;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 
 /**
- * Middleware-shape fixture using InteractsWithPipeline trait (Story 9.4 AC #12).
+ * Middleware-shape fixture using InteractsWithPipeline trait.
  *
  * Asserts that the trait's `pipelineContext()` returns the same instance as
  * the dispatcher-bound `$passable` argument, then mutates the context.

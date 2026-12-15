@@ -8,7 +8,7 @@ use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 
 /**
- * Invokable Action fixture for Story 9.4 (FR45).
+ * Invokable Action fixture.
  *
  * Receives the live pipeline context via the dispatcher's named-parameter
  * binding ($context). Mutates the SimpleContext name to "action-enriched".

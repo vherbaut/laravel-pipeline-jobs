@@ -32,7 +32,7 @@ use Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder;
  * Users who need any of these terminal / accessor methods must stay on
  * Pipeline::make()->run() (or Pipeline::listen() for listener registration).
  *
- * ### Destruct timing (AC #10)
+ * ### Destruct timing
  *
  * - Bare statement: the temporary wrapper's destructor fires at the end of the
  *   statement, before the next statement begins. This is the intended idiom
@@ -41,7 +41,7 @@ use Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder;
  *   scope (end of function / method / closure) or is explicitly unset(). Users
  *   who assign should prefer Pipeline::make()->run() for deterministic timing.
  *
- * ### Exception propagation (AC #11)
+ * ### Exception propagation
  *
  * Exceptions thrown from the wrapped builder's run() propagate verbatim out of
  * the destructor. PHP 7+ allows destructor exceptions to propagate during
@@ -100,10 +100,10 @@ class PendingPipelineDispatch
      * The hasRun flag is flipped to true BEFORE the run() call so a throwing
      * run() does not cause a subsequent destruct (theoretically impossible
      * under PHP's reference-counting model) to re-execute the pipeline. The
-     * return value of run() is intentionally discarded per AC #6; use
+     * return value of run() is intentionally discarded; use
      * Pipeline::make()->run() when the final context is needed.
      *
-     * Exceptions propagate verbatim (AC #11), matching Laravel's PendingDispatch.
+     * Exceptions propagate verbatim, matching Laravel's PendingDispatch.
      *
      * @return void
      */
