@@ -138,7 +138,7 @@ Les callbacks au niveau pipeline (`onSuccessCallback`, `onFailureCallback`, `onC
 
 ## Compensation
 
-Chaque sous étape interne peut déclarer sa compensation via `Step::make(Sub::class)->compensateWith(Rollback::class)`. Quand une sous étape échoue sous `StopAndCompensate`, la chaîne de compensation remonte l'intégralité des étapes complétées (plates ou internes) dans l'ordre inverse.
+Chaque sous étape interne peut déclarer sa compensation via `Step::make(Sub::class)->withCompensation(Rollback::class)`. Quand une sous étape échoue sous `StopAndCompensate`, la chaîne de compensation remonte l'intégralité des étapes complétées (plates ou internes) dans l'ordre inverse.
 
 La map de compensation (`compensationMapping`) est construite en traversant récursivement le pipeline extérieur, y compris les sous pipelines. Le saga invariant est préservé : toute étape qui s'est exécutée a sa compensation déclarée au build time, disponible dans la map flat.
 

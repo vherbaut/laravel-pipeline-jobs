@@ -16,6 +16,7 @@ use Vherbaut\LaravelPipelineJobs\Contracts\CompensableJob;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
 use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
+use Vherbaut\LaravelPipelineJobs\Execution\ParallelContextMerger;
 use Vherbaut\LaravelPipelineJobs\Execution\PipelineExecutor;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensationInvoker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
@@ -189,8 +190,8 @@ final class RecordingExecutor implements PipelineExecutor
 
                 // A throwing onStepFailed bypasses the FailStrategy
                 // branching (no compensation) and is wrapped
-                // as StepExecutionFailed to mirror SyncExecutor (AC #10
-                // recording/sync parity).
+                // as StepExecutionFailed to mirror SyncExecutor
+                // (recording/sync parity).
                 try {
                     StepInvoker::fireHooks(
                         $manifest->onStepFailedHooks,
@@ -263,7 +264,7 @@ final class RecordingExecutor implements PipelineExecutor
 
                 // PipelineCompleted fires at the terminal failure exit
                 // of the recording top-level flat-step path
-                // (parity with SyncExecutor AC #8).
+                // (parity with SyncExecutor).
                 PipelineEventDispatcher::fireCompleted($manifest);
 
                 throw StepExecutionFailed::forStep(
@@ -291,7 +292,7 @@ final class RecordingExecutor implements PipelineExecutor
      * Replay a parallel group's sub-steps sequentially in recording mode.
      *
      * Mirrors SyncExecutor::executeParallelGroup() exactly so Pipeline::fake()->recording()
-     * observes the same sequential-sync semantics (AC #14). Each sub-step's
+     * observes the same sequential-sync semantics. Each sub-step's
      * completion is recorded in $this->executedSteps and a context snapshot
      * is captured after its successful run. Failure handling matches the
      * single-step failure path (onStepFailed, FailStrategy branching) with
@@ -318,7 +319,13 @@ final class RecordingExecutor implements PipelineExecutor
             ? $groupConditions['entries']
             : [];
 
+        // Same isolation and merge as the sync runner (SyncParallelGroupRunner).
+        $baseline = $manifest->context;
+        $finalContexts = [];
+
         foreach ($subStepClasses as $subIndex => $subStepClass) {
+            $manifest->context = $baseline;
+
             try {
                 $entry = $subConditions[$subIndex] ?? null;
 
@@ -331,6 +338,8 @@ final class RecordingExecutor implements PipelineExecutor
                         continue;
                     }
                 }
+
+                $manifest->context = ParallelContextMerger::isolate($baseline);
 
                 $job = app()->make($subStepClass);
 
@@ -354,6 +363,7 @@ final class RecordingExecutor implements PipelineExecutor
                 );
 
                 $manifest->markStepCompleted($subStepClass, $subConfigs[$subIndex] ?? null);
+                $finalContexts[$subIndex] = $manifest->context;
 
                 // Recording-mode parallel sub-steps fire PipelineStepCompleted
                 // with the outer group index.
@@ -381,6 +391,8 @@ final class RecordingExecutor implements PipelineExecutor
                         $subException,
                     );
                 } catch (Throwable $hookException) {
+                    $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
+
                     throw StepExecutionFailed::forStep(
                         $manifest->pipelineId,
                         $manifest->currentStepIndex,
@@ -402,6 +414,11 @@ final class RecordingExecutor implements PipelineExecutor
 
                     continue;
                 }
+
+                // Terminal failure: the failing sub-step's copy is discarded,
+                // what the sub-steps that succeeded so far wrote is kept. The
+                // baseline stays pristine until an exit of the group.
+                $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
 
                 $this->runCompensation($manifest);
 
@@ -446,6 +463,7 @@ final class RecordingExecutor implements PipelineExecutor
             }
         }
 
+        $manifest->context = ParallelContextMerger::mergeInto($baseline, $finalContexts, $manifest->pipelineId, $groupIndex);
         $manifest->advanceStep();
     }
 
@@ -453,7 +471,7 @@ final class RecordingExecutor implements PipelineExecutor
      * Replay a nested-pipeline group's inner steps sequentially in recording mode.
      *
      * Mirrors SyncExecutor::executeNestedPipeline() so Pipeline::fake()->recording()
-     * observes the same sequential-sync semantics (AC #14). Each inner
+     * observes the same sequential-sync semantics. Each inner
      * step's completion is recorded in $this->executedSteps and a context
      * snapshot is captured after its successful run. Failure handling
      * matches the single-step failure path (onStepFailed, FailStrategy
@@ -462,7 +480,7 @@ final class RecordingExecutor implements PipelineExecutor
      * position for downstream diagnostics.
      *
      * Parallel sub-groups inside the nested pipeline recurse through
-     * executeParallelGroup() (parallel-inside-nested is supported per AC #1).
+     * executeParallelGroup() (parallel-inside-nested is supported).
      * Nested-inside-nested entries recurse through this helper.
      *
      * The outer pipeline's hooks and callbacks govern; the inner

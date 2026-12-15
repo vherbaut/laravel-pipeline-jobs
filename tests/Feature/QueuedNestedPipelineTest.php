@@ -72,7 +72,7 @@ it('queued nested pipeline under StopImmediately rethrows on first inner failure
         ->shouldBeQueued();
 
     // Queued mode rethrows the original Throwable unwrapped (symmetric with the
-    // pre-Story-8.2 top-level queued behaviour; SyncExecutor wraps as
+    // top-level queued behaviour; SyncExecutor wraps as
     // StepExecutionFailed but the queued wrapper propagates the raw cause).
     expect(fn () => $builder->run())->toThrow(RuntimeException::class);
 

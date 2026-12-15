@@ -8,7 +8,7 @@ use Closure;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 
 /**
- * Middleware-shape fixture for Story 9.4 (FR44).
+ * Middleware-shape fixture.
  *
  * Mutates the SimpleContext name to "middleware-enriched" then yields to the
  * dispatcher's identity-closure $next. The return value is discarded by the

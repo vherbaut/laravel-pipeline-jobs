@@ -27,7 +27,7 @@ use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
  * Two-argument implementations (typed `(PipelineContext $context, ?FailureContext $failure = null)`)
  * additionally receive a populated FailureContext in sync mode and a
  * FailureContext with `$exception === null` in queued mode (Throwables are
- * excluded from queue payloads per NFR19). Signatures requiring more than two
+ * excluded from queue payloads). Signatures requiring more than two
  * parameters are rejected at dispatch time to avoid silent truncation.
  */
 interface CompensableJob

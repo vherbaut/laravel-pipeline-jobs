@@ -92,6 +92,8 @@ The three events fire identically across execution modes.
 - **Queued.** `PipelineStepJob` dispatches at the same lifecycle point on the worker before hopping to the next step.
 - **Recording.** `Pipeline::fake()->recording()` dispatches through the recording observer so tests using `Event::fake()` capture the same payloads.
 
+For a failed sub step of a queued parallel group, the worker stores the sub step's exception in the cache and the fan in fires `PipelineStepFailed` with it, under every `FailStrategy`, as in sync mode. The exception is stored serialized. When it cannot be (a closure in one of its properties, or in the arguments of its stack trace when `zend.exception_ignore_args` is `Off`, the PHP development default), the event receives a `StepExecutionFailed` carrying the original message instead. The production `php.ini` sets `zend.exception_ignore_args` to `On`.
+
 `Pipeline::fake()` without `->recording()` does **not** execute steps. It therefore never dispatches these events, even if `dispatchEvents()` is set.
 
 ## Queued listeners caveat
@@ -100,13 +102,18 @@ Listeners registered with `ShouldQueue` receive a payload that may contain a liv
 
 ## Interaction with hooks and callbacks
 
-Events are orthogonal to the hooks and callbacks shipped in earlier stories.
+Events are orthogonal to the hooks and callbacks.
 
 - Per step hooks (`beforeEach`, `afterEach`, `onStepFailed`) fire in process, on the same worker, synchronously around the step.
 - Pipeline level callbacks (`onSuccess`, `onFailure`, `onComplete`) fire in process at terminal exit.
 - Events dispatch through Laravel's event dispatcher and can therefore be queued, batched, or observed by any subscriber.
 
-A pipeline using both hooks AND events gets both signals. Hooks fire first (in process, per step), then events dispatch (cross process, observable by any listener).
+A pipeline using both hooks AND events gets both signals, in this order:
+
+- On success, `beforeEach` and `afterEach` run first, then `PipelineStepCompleted` is dispatched.
+- On failure, `PipelineStepFailed` is dispatched first, then the `onStepFailed` hooks run.
+- Exception: for a sub step of a queued parallel group, `onStepFailed` runs in the sub step's job, while `PipelineStepFailed` is dispatched when the group finishes, so the hook comes first.
+- `PipelineCompleted` always comes last.
 
 ## Testing
 

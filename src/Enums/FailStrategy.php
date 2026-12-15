@@ -17,7 +17,7 @@ namespace Vherbaut\LaravelPipelineJobs\Enums;
  * - SkipAndContinue: log the failure, skip the failed step, and continue with
  *   the next step using the context from the last successful step.
  * - StopImmediately: halt pipeline execution without running any compensation.
- *   This is the default (FR28) and is applied when onFailure() was never
+ *   This is the default and is applied when onFailure() was never
  *   called on the builder.
  */
 enum FailStrategy

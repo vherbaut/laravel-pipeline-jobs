@@ -36,7 +36,7 @@ The `enrichment` sub pipeline runs sequentially inside the outer pipeline, share
 
 ## Building a sub pipeline
 
-`JobPipeline::nest(...)` produces a `NestedPipeline` value object. It accepts three input forms :
+`JobPipeline::nest(...)` produces a `NestedPipeline` value object. It accepts three input forms:
 
 ```php
 // From an already built builder
@@ -55,7 +55,7 @@ The optional name shows up in logs and test assertions.
 
 ## Automatic wrapping
 
-To simplify authoring, the builder **automatically wraps** `PipelineBuilder` and `PipelineDefinition` instances it finds in arrays or fluent calls. The two forms below are equivalent :
+To simplify authoring, the builder **automatically wraps** `PipelineBuilder` and `PipelineDefinition` instances it finds in arrays or fluent calls. The two forms below are equivalent:
 
 ```php
 // Explicit
@@ -77,7 +77,7 @@ Auto wrapping only applies to `PipelineBuilder` and `PipelineDefinition`. An alr
 
 ## Context sharing
 
-All steps in the sub pipeline read and mutate **the same `PipelineContext`** as the outer pipeline. There is no clone or isolation : an enrichment performed by a sub step is immediately visible to the outer steps that follow.
+All steps in the sub pipeline read and mutate **the same `PipelineContext`** as the outer pipeline. There is no clone or isolation: an enrichment performed by a sub step is immediately visible to the outer steps that follow.
 
 ```php
 class EnrichWithLoyaltyPoints
@@ -100,20 +100,20 @@ This sharing contrasts with [parallel](parallel-steps.md) groups, which isolate 
 
 In sync mode, sub steps run inline inside the same process (a plain `foreach` loop).
 
-In queued mode, each sub step becomes an independent wrapper job. A **nested cursor** (`nestedCursor`) is carried on the manifest to track the current position in the tree :
+In queued mode, each sub step becomes an independent wrapper job. A **nested cursor** (`nestedCursor`) is carried on the manifest to track the current position in the tree:
 
-- Cursor `[]` : outer position (root).
-- Cursor `[3]` : position 3 of the outer pipeline, which is a sub pipeline.
-- Cursor `[3, 1]` : sub step 1 of the sub pipeline at position 3.
-- Cursor `[3, 1, 0]` : arbitrary depth (multi level nesting).
+- Cursor `[]`: outer position (root).
+- Cursor `[3]`: position 3 of the outer pipeline, which is a sub pipeline.
+- Cursor `[3, 1]`: sub step 1 of the sub pipeline at position 3.
+- Cursor `[3, 1, 0]`: arbitrary depth (multi level nesting).
 
-The cursor is automatically advanced by `advanceCursorOrOuter()` after each completed sub step. When the cursor walks past the last sub step of a level, it bubbles up one step and moves to the next outer position. No manual plumbing is needed on the user side : dispatch uses the same `PipelineStepJob` for every level.
+The cursor is automatically advanced by `advanceCursorOrOuter()` after each completed sub step. When the cursor walks past the last sub step of a level, it bubbles up one step and moves to the next outer position. No manual plumbing is needed on the user side: dispatch uses the same `PipelineStepJob` for every level.
 
 ## Configuration and defaults
 
 Outer pipeline level defaults (`defaultQueue()`, `defaultConnection()`, `defaultRetry()`, `defaultBackoff()`, `defaultTimeout()`) apply to each outer step **unless** overridden by a `Step::make(...)->onQueue(...)`. Sub steps of a `NestedPipeline` use the defaults of **their own** inner `PipelineDefinition`, **not** those of the outer pipeline.
 
-This lets you compose a reusable pipeline with its own queue / retry policy without having the outer pipeline contaminate it :
+This lets you compose a reusable pipeline with its own queue / retry policy without having the outer pipeline contaminate it:
 
 ```php
 $validationPipeline = JobPipeline::make([ValidateA::class, ValidateB::class])
@@ -138,19 +138,19 @@ Pipeline level callbacks (`onSuccessCallback`, `onFailureCallback`, `onCompleteC
 
 ## Compensation
 
-Each inner sub step may declare its own compensation via `Step::make(Sub::class)->compensateWith(Rollback::class)`. When a sub step fails under `StopAndCompensate`, the compensation chain walks all completed steps (outer or inner) in reverse order.
+Each inner sub step may declare its own compensation via `Step::make(Sub::class)->withCompensation(Rollback::class)`. When a sub step fails under `StopAndCompensate`, the compensation chain walks all completed steps (outer or inner) in reverse order.
 
-The compensation map (`compensationMapping`) is built by recursively traversing the outer pipeline including sub pipelines. The saga invariant holds : any step that actually ran has its compensation declared at build time, available in the flat map.
+The compensation map (`compensationMapping`) is built by recursively traversing the outer pipeline including sub pipelines. The saga invariant holds: any step that actually ran has its compensation declared at build time, available in the flat map.
 
 ## Nesting constraints
 
-Sub pipelines accept all builder constructs : flat steps, conditions, parallel groups, other sub pipelines, conditional branches. Nesting is recursive without a hard coded depth limit.
+Sub pipelines accept all builder constructs: flat steps, conditions, parallel groups, other sub pipelines, conditional branches. Nesting is recursive without a hard coded depth limit.
 
 The only restrictions come from parallel groups (see [parallel-steps.md](parallel-steps.md)), which reject `NestedPipeline` and `ConditionalBranch` entries in their sub steps.
 
 ## Testing
 
-`PipelineFake` records sub pipelines in the recorded definition. The dedicated assertion is `assertNestedPipelineExecuted(array $expectedInnerClasses, ?string $name = null, ?int $pipelineIndex = null)` :
+`PipelineFake` records sub pipelines in the recorded definition. The dedicated assertion is `assertNestedPipelineExecuted(array $expectedInnerClasses, ?string $name = null, ?int $pipelineIndex = null)`:
 
 ```php
 use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;

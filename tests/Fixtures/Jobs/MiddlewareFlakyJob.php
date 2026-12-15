@@ -11,7 +11,7 @@ use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 /**
  * Middleware-shape fixture that fails on the first attempt and succeeds on the second.
  *
- * Used by Story 9.4 retry tests to verify that per-step `retry` config drives
+ * Used by retry tests to verify that per-step `retry` config drives
  * the StepInvoker loop for middleware-shape steps identically to handle()-shape
  * steps.
  */

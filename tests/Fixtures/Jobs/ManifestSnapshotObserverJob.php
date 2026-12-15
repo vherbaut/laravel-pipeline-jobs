@@ -13,7 +13,7 @@ use Vherbaut\LaravelPipelineJobs\Concerns\InteractsWithPipeline;
  * Unlike ManifestObserverJob, which stores the manifest reference, this fixture
  * copies the fields needed to assert post-run state under SkipAndContinue.
  * Required because the sync and queued executors mutate the manifest AFTER
- * each step's handle() returns (markStepCompleted, advanceStep, AC #6 clear),
+ * each step's handle() returns (markStepCompleted, advanceStep, failure fields cleared),
  * so a reference snapshot taken mid-handle is invalidated by the mutations
  * that follow observer's own success.
  */

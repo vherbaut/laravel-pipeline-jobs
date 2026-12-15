@@ -29,8 +29,8 @@ Every pipeline declares how failures are handled via `onFailure(FailStrategy)`. 
 
 | Strategy | Behaviour on step failure |
 |----------|---------------------------|
-| `FailStrategy::StopImmediately` (default) | Rethrows the failure as `StepExecutionFailed`. No compensation runs. |
-| `FailStrategy::StopAndCompensate` | Runs the compensation chain in reverse order over completed steps, then rethrows as `StepExecutionFailed`. |
+| `FailStrategy::StopImmediately` (default) | Rethrows the failure as `StepExecutionFailed` (sync mode). No compensation runs. In queued mode the worker rethrows the step's original exception instead, so `failed_jobs` records it. |
+| `FailStrategy::StopAndCompensate` | Runs the compensation chain in reverse order over completed steps, then rethrows as `StepExecutionFailed` (sync mode). In queued mode the worker rethrows the step's original exception instead, so `failed_jobs` records it. |
 | `FailStrategy::SkipAndContinue` | Logs a warning, skips the failing step, and resumes with the next one. The pipeline does not throw. No compensation runs. |
 
 ## How StopAndCompensate Works
@@ -39,7 +39,9 @@ Every pipeline declares how failures are handled via `onFailure(FailStrategy)`. 
 2. If `CreateShipment` throws an exception, compensation kicks in.
 3. Only the **completed** steps are compensated, in **reverse order**: `RefundCustomer` first, then `ReleaseInventory`.
 4. `CancelShipment` is **not** called because `CreateShipment` never completed.
-5. The original step exception is rethrown as `StepExecutionFailed` once the chain finishes (best effort in sync mode, the chain halts on first throwing compensation in queued mode).
+5. In sync mode, the original step exception is rethrown as `StepExecutionFailed` once the chain finishes (best effort: every compensation runs even if one throws). In queued mode, the chain is dispatched as jobs that halt on the first throwing compensation, and the worker rethrows the step's original exception, which `failed_jobs` records.
+
+**Replaying a compensated run.** In queued mode the failed step job lands in `failed_jobs`. Once its run has been compensated, replaying that job with `queue:retry` (including `queue:retry all`) does nothing: the job logs `Pipeline job skipped: the run was already compensated` and completes, so the saga is never half rolled back and half applied. The package records the compensated runs in the default cache store for 7 days. A job replayed after that delay, or with a cache store that was flushed in the meantime, runs again, so clean `failed_jobs` of compensated runs rather than replaying them blindly. Runs that failed under `StopImmediately` are not concerned: replaying their failed step resumes the run, as before.
 
 ## How SkipAndContinue Works
 
@@ -114,7 +116,7 @@ Implementations may keep the single argument signature (`compensate(PipelineCont
 |----------|------|-------------|
 | `failedStepClass` | `string` | Fully qualified class name of the step that threw. |
 | `failedStepIndex` | `int` | Zero based index of the failing step. |
-| `exception` | `?\Throwable` | The original throwable (non null in sync mode, always null in queued mode per NFR19 because `Throwable` is excluded from the serialized payload). |
+| `exception` | `?\Throwable` | The original throwable (non null in sync mode, always null in queued mode because `Throwable` is excluded from the serialized payload). |
 
 You can access it from any compensation job.
 

@@ -67,7 +67,7 @@ it('throws InvalidPipelineDefinition with the offending type named for non-strin
     }
 });
 
-it('rejects a NestedPipeline entry with the Story 8.2 nestedPipelineInsideParallelGroup factory', function (): void {
+it('rejects a NestedPipeline entry with the nestedPipelineInsideParallelGroup factory', function (): void {
     $nested = NestedPipeline::fromBuilder(JobPipeline::make([FakeJobA::class]));
 
     expect(fn () => ParallelStepGroup::fromArray([FakeJobA::class, $nested]))
@@ -77,7 +77,7 @@ it('rejects a NestedPipeline entry with the Story 8.2 nestedPipelineInsideParall
         );
 });
 
-it('rejects a ConditionalBranch entry with the Story 8.3 conditionalBranchInsideParallelGroup factory', function (): void {
+it('rejects a ConditionalBranch entry with the conditionalBranchInsideParallelGroup factory', function (): void {
     $branch = ConditionalBranch::fromArray(fn ($ctx) => 'k', ['k' => FakeJobA::class]);
 
     expect(fn () => ParallelStepGroup::fromArray([FakeJobA::class, $branch]))

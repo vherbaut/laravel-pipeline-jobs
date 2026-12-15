@@ -16,6 +16,7 @@ use Laravel\SerializableClosure\SerializableClosure;
 use ReflectionProperty;
 use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepConditionEvaluator;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvoker;
 use Vherbaut\LaravelPipelineJobs\StepDefinition;
@@ -33,7 +34,7 @@ use Vherbaut\LaravelPipelineJobs\StepDefinition;
  * key derived from `{pipelineId, groupIndex, subStepIndex}` so the
  * batch-level `then` callback can recover per-sub-step contributions via
  * ParallelContextMerger without requiring any new dependency beyond the
- * illuminate/* cache abstraction (NFR17).
+ * illuminate/* cache abstraction.
  *
  * The wrapper's native $tries stays at 1 so a worker crash between the sub-
  * step's success and the cache write cannot re-run an already-succeeded
@@ -136,6 +137,22 @@ final class ParallelStepJob implements ShouldQueue
     }
 
     /**
+     * Build the cache key for the exception a sub-step failed with.
+     *
+     * Read back at fan-in so PipelineStepFailed carries the sub-step's own
+     * exception, as it does in sync mode.
+     *
+     * @param string $pipelineId The unique identifier of the enclosing pipeline run.
+     * @param int $groupIndex The outer pipeline position of the parallel group.
+     * @param int $subStepIndex The zero-based declaration-order index of the sub-step.
+     * @return string The Laravel cache key used to persist/retrieve the sub-step's exception.
+     */
+    public static function failureCacheKey(string $pipelineId, int $groupIndex, int $subStepIndex): string
+    {
+        return "pipeline:{$pipelineId}:parallel:{$groupIndex}:sub:{$subStepIndex}:failed";
+    }
+
+    /**
      * Execute the sub-step inline in the current worker's process.
      *
      * Mirrors PipelineStepJob::handle() but simplified: no chain advancement
@@ -167,6 +184,10 @@ final class ParallelStepJob implements ShouldQueue
      */
     public function handle(): void
     {
+        if (CompensatedRunMarker::skipsReplay($this->manifest->pipelineId, $this->stepClass)) {
+            return;
+        }
+
         try {
             if ($this->shouldSkipSubStep()) {
                 return;
@@ -209,10 +230,13 @@ final class ParallelStepJob implements ShouldQueue
                     self::FINAL_CONTEXT_TTL,
                 );
 
+                // Stored as a serialized string, not as an object: stores
+                // configured with `cache.serializable_classes = false`
+                // (Laravel 13 default) would hand back an incomplete class.
                 if ($this->manifest->context !== null) {
                     Cache::put(
                         self::contextCacheKey($this->manifest->pipelineId, $this->groupIndex, $this->subStepIndex),
-                        $this->manifest->context,
+                        serialize($this->manifest->context),
                         self::FINAL_CONTEXT_TTL,
                     );
                 }
@@ -247,7 +271,44 @@ final class ParallelStepJob implements ShouldQueue
                 'exception' => $exception->getMessage(),
             ]);
 
+            $this->rememberFailure($exception);
+
             throw $exception;
+        }
+    }
+
+    /**
+     * Store the sub-step's exception in the cache for the fan-in.
+     *
+     * The exception is stored serialized. When it cannot be serialized (a
+     * closure in a property or in the trace arguments), its class and
+     * message are stored instead. A cache failure is logged and never hides
+     * the sub-step's own exception.
+     *
+     * @param Throwable $exception The exception the sub-step failed with.
+     * @return void
+     */
+    private function rememberFailure(Throwable $exception): void
+    {
+        try {
+            $payload = serialize($exception);
+        } catch (Throwable) {
+            $payload = ['class' => $exception::class, 'message' => $exception->getMessage()];
+        }
+
+        try {
+            Cache::put(
+                self::failureCacheKey($this->manifest->pipelineId, $this->groupIndex, $this->subStepIndex),
+                $payload,
+                self::FINAL_CONTEXT_TTL,
+            );
+        } catch (Throwable $cacheException) {
+            Log::warning('Pipeline parallel sub-step failure could not be cached', [
+                'pipelineId' => $this->manifest->pipelineId,
+                'groupIndex' => $this->groupIndex,
+                'subStepIndex' => $this->subStepIndex,
+                'exception' => $cacheException->getMessage(),
+            ]);
         }
     }
 

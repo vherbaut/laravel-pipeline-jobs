@@ -92,6 +92,8 @@ Les trois événements se déclenchent de façon identique selon le mode d'exéc
 - **Queued.** `PipelineStepJob` émet au même point sur le worker, avant le hop vers le step suivant.
 - **Recording.** `Pipeline::fake()->recording()` émet via l'observer d'enregistrement, les tests `Event::fake()` capturent les mêmes payloads.
 
+Pour une sous étape en échec d'un groupe parallèle queued, le worker stocke l'exception de la sous étape dans le cache et le fan in émet `PipelineStepFailed` avec elle, sous toutes les `FailStrategy`, comme en mode synchrone. L'exception est stockée sérialisée. Quand elle ne peut pas l'être (une closure dans une de ses propriétés, ou dans les arguments de sa stack trace quand `zend.exception_ignore_args` vaut `Off`, la valeur par défaut de PHP en développement), l'événement reçoit à la place un `StepExecutionFailed` qui porte le message d'origine. Le `php.ini` de production règle `zend.exception_ignore_args` sur `On`.
+
 `Pipeline::fake()` sans `->recording()` n'exécute **pas** les steps. Donc il n'émet jamais ces événements, même si `dispatchEvents()` est activé.
 
 ## Mise en garde sur les listeners queued
@@ -100,13 +102,18 @@ Les listeners enregistrés avec `ShouldQueue` reçoivent un payload qui peut con
 
 ## Interaction avec hooks et callbacks
 
-Les événements sont orthogonaux aux hooks et callbacks livrés dans les stories précédentes.
+Les événements sont orthogonaux aux hooks et callbacks.
 
 - Hooks par étape (`beforeEach`, `afterEach`, `onStepFailed`) s'exécutent in process, sur le même worker, synchronement autour du step.
 - Callbacks de niveau pipeline (`onSuccess`, `onFailure`, `onComplete`) s'exécutent in process à la sortie terminale.
 - Les événements passent par le dispatcher Laravel, ils peuvent donc être queued, batchés, ou observés par n'importe quel subscriber.
 
-Un pipeline utilisant à la fois hooks ET événements obtient les deux signaux. Les hooks se déclenchent d'abord (in process, par step), puis les événements sont dispatchés (cross process, observables par n'importe quel listener).
+Un pipeline utilisant à la fois hooks ET événements obtient les deux signaux, dans cet ordre :
+
+- En cas de succès, `beforeEach` et `afterEach` s'exécutent d'abord, puis `PipelineStepCompleted` est dispatché.
+- En cas d'échec, `PipelineStepFailed` est dispatché d'abord, puis les hooks `onStepFailed` s'exécutent.
+- Exception : pour une sous étape d'un groupe parallèle en queue, `onStepFailed` s'exécute dans le job de la sous étape, alors que `PipelineStepFailed` est dispatché à la fin du groupe, le hook passe donc en premier.
+- `PipelineCompleted` arrive toujours en dernier.
 
 ## Tests
 

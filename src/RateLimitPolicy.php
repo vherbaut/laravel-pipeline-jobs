@@ -28,7 +28,7 @@ final class RateLimitPolicy
      * malformed inputs surface where the user typed them rather than at
      * admission time.
      *
-     * @param string|Closure(?PipelineContext): mixed $key Literal key string OR closure invoked with the resolved context; the closure SHOULD return a non-empty string but the return type is documented as mixed because user-supplied closures are validated at admission time via resolveKey() rather than enforced statically.
+     * @param string|Closure $key Literal key string OR closure invoked with the resolved ?PipelineContext (typed with your context subclass if you like); the closure SHOULD return a non-empty string but the return type is documented as mixed because user-supplied closures are validated at admission time via resolveKey() rather than enforced statically.
      * @param int $max Maximum admitted run() invocations per window; must be >= 1.
      * @param int $perSeconds Window length in seconds; must be >= 1.
      */

@@ -97,7 +97,7 @@ Les deux closures se déclenchent par étape, dans l'ordre où elles ont été e
 | Hook levant une exception | Effet |
 |---------------------------|-------|
 | `beforeEach` ou `afterEach` | Traité comme un échec d'étape. L'étape n'est pas marquée complétée. Les hooks `onStepFailed` se déclenchent avec l'exception du hook. Le branchement `FailStrategy` s'applique ensuite. |
-| `onStepFailed` | L'exception se propage et remplace l'exception d'étape originale. Le branchement `FailStrategy` est court circuité pour l'échec courant. Les hooks `onStepFailed` suivants dans le tableau ne se déclenchent pas. |
+| `onStepFailed` | L'exception se propage et remplace l'exception d'étape originale. Le branchement `FailStrategy` est court circuité pour l'échec courant. Les hooks `onStepFailed` suivants dans le tableau ne se déclenchent pas. Le slot `maxConcurrent()` éventuel est libéré. |
 
 Aucune exception de hook n'est silencieusement avalée.
 

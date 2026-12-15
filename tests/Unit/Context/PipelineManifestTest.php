@@ -154,7 +154,7 @@ it('defaults failureException, failedStepClass, failedStepIndex to null', functi
         ->and($manifest->failedStepIndex)->toBeNull();
 });
 
-// --- Story 8.2: stepClassAt / stepConfigAt / conditionAt helpers --------------------------
+// --- stepClassAt / stepConfigAt / conditionAt helpers --------------------------
 
 it('stepClassAt with empty path returns the current outer entry', function (): void {
     $manifest = PipelineManifest::create(stepClasses: ['A', 'B']);
@@ -325,7 +325,7 @@ it('preserves dispatchEvents flag through withRekeyedStepConfig deep clone', fun
         ->and($rekeyed->stepConfigs[0])->toBe(['queue' => 'priority']);
 });
 
-// Story 9.3 — concurrencyKey field + serialization round-trip
+// concurrencyKey field + serialization round-trip
 
 it('defaults concurrencyKey to null on a freshly created manifest', function (): void {
     $manifest = PipelineManifest::create(stepClasses: ['App\\Jobs\\A']);

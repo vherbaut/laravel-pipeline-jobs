@@ -159,7 +159,7 @@ it('stores pipeline-wide defaultRetry/defaultBackoff/defaultTimeout passed at co
         ->and($definition->defaultTimeout)->toBe(60);
 });
 
-// --- ParallelStepGroup support (Story 8.1) ---
+// --- ParallelStepGroup support ---
 
 it('stepCount counts a parallel group as one outer position', function (): void {
     $group = ParallelStepGroup::fromArray([
@@ -216,7 +216,7 @@ it('compensationMapping includes sub-step compensations from a parallel group', 
         ->and($mapping)->not->toHaveKey('App\\Jobs\\SubB');
 });
 
-// --- Story 8.2: NestedPipeline integration -------------------------------------------------
+// --- NestedPipeline integration -------------------------------------------------
 
 it('stepCount counts a nested group as a single outer position', function (): void {
     $inner = JobPipeline::make(['App\\Jobs\\InnerA', 'App\\Jobs\\InnerB', 'App\\Jobs\\InnerC']);

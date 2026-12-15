@@ -8,7 +8,7 @@ use Vherbaut\LaravelPipelineJobs\Concerns\InteractsWithPipeline;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 
 /**
- * Invokable Action fixture using InteractsWithPipeline trait (Story 9.4 AC #12).
+ * Invokable Action fixture using InteractsWithPipeline trait.
  *
  * Pins that the trait works on Action-shape classes without declaring a
  * `?PipelineContext` parameter on `__invoke()`.

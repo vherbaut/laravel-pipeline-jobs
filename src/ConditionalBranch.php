@@ -16,7 +16,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * against the live PipelineContext; its return value looks up the matching
  * branch and that single path executes in place of the branch position. The
  * outer pipeline's position advances exactly once after the selected branch
- * completes (FR26, FR27 — branches converge to the next outer step).
+ * completes (branches converge to the next outer step).
  *
  * ConditionalBranch sits alongside ParallelStepGroup and NestedPipeline in
  * the builder's $steps array as a fourth non-StepDefinition slot type with a
@@ -45,7 +45,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * $failStrategy field is structurally present but IGNORED at execution time
  * (same rule as NestedPipeline::fromDefinition() / fromBuilder()).
  *
- * ## Payload footprint (NFR11)
+ * ## Payload footprint
  *
  * Unlike ParallelStepGroup, a branch does NOT multiply the queued payload
  * at dispatch time. The manifest carries the FULL description of ALL
@@ -105,7 +105,7 @@ final class ConditionalBranch
      *  - no branch value is a ParallelStepGroup
      *    (parallelInsideConditionalBranch() on failure).
      *
-     * @param Closure $selector Selector closure typed Closure(PipelineContext): string.
+     * @param Closure $selector Selector closure invoked with the live context; returns the branch key. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch key to branch value (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition); keys must be non-empty, non-whitespace strings.
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      *

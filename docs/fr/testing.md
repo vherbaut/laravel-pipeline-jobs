@@ -41,6 +41,8 @@ Le mode recording va plus loin : il exécute réellement les étapes du pipeline
 
 Activez le mode recording en appelant `recording()` sur le fake.
 
+Une étape en échec se comporte comme en production : `run()` (et un listener enregistré) lève `StepExecutionFailed`, si bien que votre code applicatif emprunte le même chemin d'échec sous test. La trace est enregistrée avant que l'exception ne sorte, les assertions d'étapes et de compensation restent donc utilisables après l'avoir attrapée.
+
 ```php
 it('exécute toutes les étapes et met à jour le contexte', function () {
     $fake = Pipeline::fake()->recording();
@@ -95,7 +97,7 @@ it('exécute toutes les étapes et met à jour le contexte', function () {
 | `getRecordedContext()` | Récupérer l'objet contexte enregistré. |
 | `getContextAfterStep(string $jobClass)` | Récupérer le snapshot du contexte pris après une étape spécifique. |
 
-Toutes les méthodes d'assertion acceptent un paramètre optionnel `?int $pipelineIndex`. Quand il vaut `null` (par défaut), les assertions s'appliquent au dernier pipeline enregistré. Passez un index pour cibler un pipeline spécifique quand plusieurs pipelines ont été dispatchés dans un même test.
+Toutes les assertions acceptent un paramètre optionnel `?int $pipelineIndex`, sauf `assertPipelineRan()`, `assertPipelineRanWith()`, `assertNoPipelinesRan()` et `assertPipelineRanTimes()`, qui portent sur tous les pipelines enregistrés et ne prennent pas d'index. Quand il vaut `null` (par défaut), les assertions s'appliquent au dernier pipeline enregistré. Passez un index pour cibler un pipeline spécifique quand plusieurs pipelines ont été dispatchés dans un même test.
 
 ## Snapshots de contexte
 

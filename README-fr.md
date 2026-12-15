@@ -138,6 +138,8 @@ php artisan migrate
 
 Vous pouvez ignorer cette étape si vous n'utilisez jamais de groupes parallèles, ou si vous ne les exécutez qu'en mode synchrone (les pipelines synchrones ne touchent pas à `Bus::batch()`).
 
+Les groupes parallèles en file d'attente font aussi transiter le contexte de chaque sous étape par le cache Laravel : tous les workers doivent donc partager le même store de cache (`database`, `redis`, `memcached`). Voir [Étapes parallèles](docs/fr/parallel-steps.md).
+
 ## Démarrage rapide
 
 **1. Définir un contexte typé** qui transporte les données à travers votre pipeline :

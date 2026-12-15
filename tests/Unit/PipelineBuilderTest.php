@@ -419,7 +419,7 @@ it('rejects non-FailStrategy arguments via PHP native type check', function () {
     expect(fn () => $builder->onFailure($badValue))->toThrow(TypeError::class);
 });
 
-// --- Story 6.1: Per-step lifecycle hooks ---
+// --- Per-step lifecycle hooks ---
 
 it('registers a beforeEach hook on the builder and propagates it to the built PipelineDefinition', function () {
     $hook = fn (StepDefinition $step, ?PipelineContext $ctx) => null;
@@ -501,7 +501,7 @@ it('returns the same builder instance for fluent chaining from onStepFailed()', 
 });
 
 it('captures hooks eagerly in toListener() so later builder mutations do not bleed into the returned listener', function () {
-    // AC #14: toListener() must resolve its hook set at call time; mutating
+    // toListener() must resolve its hook set at call time; mutating
     // the builder after toListener() returns MUST NOT affect the listener.
     // TrackExecutionJobA is used here because it has a real handle() that
     // the listener can invoke synchronously (sync driver is the test default).
@@ -526,7 +526,7 @@ it('captures hooks eagerly in toListener() so later builder mutations do not ble
     expect($calls)->toBe(['captured-at-toListener-time']);
 });
 
-// --- Story 6.2: Pipeline-level callbacks ---
+// --- Pipeline-level callbacks ---
 
 it('registers an onSuccess callback on the builder and passes it into the built PipelineDefinition', function () {
     $callback = fn (?PipelineContext $ctx) => null;
@@ -957,7 +957,7 @@ it('threads Step::make()->retry()->timeout() through the array API into the reso
         ->and($definition->steps[0]->jobClass)->toBe(FakeJobA::class);
 });
 
-// --- ParallelStepGroup support (Story 8.1) ---
+// --- ParallelStepGroup support ---
 
 it('accepts a ParallelStepGroup in the constructor array', function () {
     $group = ParallelStepGroup::fromArray([FakeJobA::class, FakeJobB::class]);
@@ -1077,7 +1077,7 @@ it('resolveStepConfigs produces the nested parallel shape for a group with per-s
         ->and($configs[1]['configs'][1]['retry'])->toBe(3);
 });
 
-// --- Story 8.2: NestedPipeline integration -------------------------------------------------
+// --- NestedPipeline integration -------------------------------------------------
 
 it('accepts a NestedPipeline instance in the constructor array', function (): void {
     $nested = NestedPipeline::fromBuilder(JobPipeline::make([FakeJobA::class, FakeJobB::class]));
@@ -1428,9 +1428,9 @@ it('returns the same builder instance from dispatchEvents() for fluent chaining'
     expect($builder->dispatchEvents())->toBe($builder);
 });
 
-// Story 9.2 — PipelineBuilder::reverse() (Task 1; AC #1, #2, #4, #5, #6, #7, #12)
+// PipelineBuilder::reverse()
 
-it('reverse() returns a distinct PipelineBuilder instance (AC #2)', function (): void {
+it('reverse() returns a distinct PipelineBuilder instance', function (): void {
     $original = new PipelineBuilder([FakeJobA::class, FakeJobB::class]);
 
     $reversed = $original->reverse();
@@ -1439,7 +1439,7 @@ it('reverse() returns a distinct PipelineBuilder instance (AC #2)', function ():
         ->and($reversed)->not->toBe($original);
 });
 
-it('reverse() does not mutate the receiver (AC #1)', function (): void {
+it('reverse() does not mutate the receiver', function (): void {
     $original = new PipelineBuilder([FakeJobA::class, FakeJobB::class, FakeJobC::class]);
 
     $original->reverse();
@@ -1452,7 +1452,7 @@ it('reverse() does not mutate the receiver (AC #1)', function (): void {
         ->and($definition->steps[2]->jobClass)->toBe(FakeJobC::class);
 });
 
-it('reverse() reverses outer-position steps (AC #3, #4 outer positions)', function (): void {
+it('reverse() reverses outer-position steps', function (): void {
     $reversed = (new PipelineBuilder([FakeJobA::class, FakeJobB::class, FakeJobC::class]))->reverse();
 
     $definition = $reversed->build();
@@ -1464,7 +1464,7 @@ it('reverse() reverses outer-position steps (AC #3, #4 outer positions)', functi
         ->and($definition->steps[2]->jobClass)->toBe(FakeJobA::class);
 });
 
-it('reverse() preserves ParallelStepGroup inner contents (AC #4)', function (): void {
+it('reverse() preserves ParallelStepGroup inner contents', function (): void {
     $group = ParallelStepGroup::fromArray([FakeJobB::class, TrackExecutionJobA::class]);
 
     $reversed = (new PipelineBuilder)
@@ -1484,7 +1484,7 @@ it('reverse() preserves ParallelStepGroup inner contents (AC #4)', function (): 
         ->and($definition->steps[2]->jobClass)->toBe(FakeJobA::class);
 });
 
-it('reverse() preserves NestedPipeline inner contents (AC #4)', function (): void {
+it('reverse() preserves NestedPipeline inner contents', function (): void {
     $inner = JobPipeline::make([FakeJobB::class, TrackExecutionJobA::class]);
     $nested = NestedPipeline::fromBuilder($inner);
 
@@ -1504,7 +1504,7 @@ it('reverse() preserves NestedPipeline inner contents (AC #4)', function (): voi
         ->and($definition->steps[2]->jobClass)->toBe(FakeJobA::class);
 });
 
-it('reverse() preserves ConditionalBranch branches map (AC #4)', function (): void {
+it('reverse() preserves ConditionalBranch branches map', function (): void {
     $selector = fn ($ctx) => 'premium';
     $branch = ConditionalBranch::fromArray($selector, ['premium' => FakeJobB::class, 'basic' => TrackExecutionJobA::class]);
 
@@ -1525,7 +1525,7 @@ it('reverse() preserves ConditionalBranch branches map (AC #4)', function (): vo
         ->and($definition->steps[2]->jobClass)->toBe(FakeJobA::class);
 });
 
-it('reverse() propagates every pipeline-level state field (AC #5)', function (): void {
+it('reverse() propagates every pipeline-level state field', function (): void {
     $context = new SimpleContext;
     $returnClosure = fn ($ctx) => 'returned';
     $beforeEach = fn () => null;
@@ -1576,7 +1576,7 @@ it('reverse() propagates every pipeline-level state field (AC #5)', function ():
         ->and($definition->onComplete)->toBe($onCompleteCallback);
 });
 
-it('double reverse yields a builder whose steps equal the original by identity (AC #6)', function (): void {
+it('double reverse yields a builder whose steps equal the original by identity', function (): void {
     $original = new PipelineBuilder([FakeJobA::class, FakeJobB::class, FakeJobC::class]);
     $originalSteps = $original->build()->steps;
 
@@ -1589,7 +1589,7 @@ it('double reverse yields a builder whose steps equal the original by identity (
         ->and($doubleReversedSteps[2])->toBe($originalSteps[2]);
 });
 
-it('mutations on the original builder after reverse() do not leak into the reversed builder (AC #7)', function (): void {
+it('mutations on the original builder after reverse() do not leak into the reversed builder', function (): void {
     $original = new PipelineBuilder([FakeJobA::class, FakeJobB::class]);
     $reversed = $original->reverse();
 
@@ -1603,7 +1603,7 @@ it('mutations on the original builder after reverse() do not leak into the rever
         ->and($reversedDefinition->beforeEachHooks)->toHaveCount(0);
 });
 
-it('mutations on the reversed builder after reverse() do not leak back to the original (AC #7)', function (): void {
+it('mutations on the reversed builder after reverse() do not leak back to the original', function (): void {
     $original = new PipelineBuilder([FakeJobA::class, FakeJobB::class]);
     $reversed = $original->reverse();
 
@@ -1617,14 +1617,14 @@ it('mutations on the reversed builder after reverse() do not leak back to the or
         ->and($originalDefinition->afterEachHooks)->toHaveCount(0);
 });
 
-it('reverse() on a zero-step receiver yields an empty reversed builder that still throws on build() (AC #12)', function (): void {
+it('reverse() on a zero-step receiver yields an empty reversed builder that still throws on build()', function (): void {
     $reversed = (new PipelineBuilder)->reverse();
 
     expect(fn () => $reversed->build())
         ->toThrow(InvalidPipelineDefinition::class, 'A pipeline must contain at least one step.');
 });
 
-it('reverse() on a single-step receiver yields a single-step reversed builder with a NEW instance (AC #12)', function (): void {
+it('reverse() on a single-step receiver yields a single-step reversed builder with a NEW instance', function (): void {
     $original = new PipelineBuilder([FakeJobA::class]);
 
     $reversed = $original->reverse();
@@ -1634,7 +1634,7 @@ it('reverse() on a single-step receiver yields a single-step reversed builder wi
         ->and($reversed->build()->steps[0]->jobClass)->toBe(FakeJobA::class);
 });
 
-// Story 9.3 — PipelineBuilder::rateLimit() / maxConcurrent() setters and policy propagation
+// PipelineBuilder::rateLimit() / maxConcurrent() setters and policy propagation
 
 it('rateLimit() with non-empty string key + valid max + valid perSeconds builds a policy on the definition', function (): void {
     $definition = (new PipelineBuilder([FakeJobA::class]))

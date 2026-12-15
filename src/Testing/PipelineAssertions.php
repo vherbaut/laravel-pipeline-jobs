@@ -541,7 +541,7 @@ trait PipelineAssertions
      * In recording mode, receives the final context. In fake mode, receives
      * the sent context.
      *
-     * @param Closure(PipelineContext): bool $callback A closure that receives the context and returns true if satisfied.
+     * @param Closure $callback A closure that receives the recorded context (type its parameter with your context subclass if you like) and returns true if satisfied.
      * @param int|null $pipelineIndex 0-based index, or null for the most recent pipeline.
      * @return void
      */

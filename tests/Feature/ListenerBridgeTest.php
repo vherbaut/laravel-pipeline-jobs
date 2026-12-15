@@ -73,7 +73,7 @@ it('runs pipeline with null context when toListener() is called without send()',
     ]);
 });
 
-it('matches hand-written Listener class behavior for NFR3 structural parity', function (): void {
+it('matches hand-written Listener class behavior for structural parity', function (): void {
     Event::listen(TestOrderPlacedEvent::class, [ReferenceListener::class, 'handle']);
 
     event(new TestOrderPlacedEvent('parity-1'));

@@ -97,7 +97,7 @@ Both closures fire per step, in the order they were registered. This is ergonomi
 | Hook throws | Effect |
 |-------------|--------|
 | `beforeEach` or `afterEach` | Treated as a step failure. The step is not marked completed. `onStepFailed` hooks fire with the hook's exception. `FailStrategy` branching then applies. |
-| `onStepFailed` | Propagates and replaces the original step exception. `FailStrategy` branching is bypassed for the current failure. Subsequent `onStepFailed` hooks in the array do not fire. |
+| `onStepFailed` | Propagates and replaces the original step exception. `FailStrategy` branching is bypassed for the current failure. Subsequent `onStepFailed` hooks in the array do not fire. The `maxConcurrent()` slot, if any, is released. |
 
 No hook exception is silently swallowed.
 

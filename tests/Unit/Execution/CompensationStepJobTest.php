@@ -136,7 +136,7 @@ it('forwards a null failedStepClass when the manifest has no failure recorded in
     );
 });
 
-it('dispatches the compensation chain on the Laravel default queue regardless of per-step queue config (AC #13 regression guard)', function (): void {
+it('dispatches the compensation chain on the Laravel default queue regardless of per-step queue config (regression guard)', function (): void {
     // Build a manifest where step 0 already completed, then step 1 fails
     // with per-step queue config of 'heavy' / 'redis'. The compensation
     // chain MUST dispatch CompensateJobA on the default queue (queue ===

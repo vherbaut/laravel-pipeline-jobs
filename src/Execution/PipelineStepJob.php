@@ -20,14 +20,17 @@ use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
+use Vherbaut\LaravelPipelineJobs\Exceptions\ContextSerializationFailed;
 use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Execution\Queued\QueuedCompensationDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Queued\QueuedConditionalBranchHandler;
 use Vherbaut\LaravelPipelineJobs\Execution\Queued\QueuedParallelBatchCoordinator;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineConcurrencyGate;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\PipelineEventDispatcher;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepConditionEvaluator;
 use Vherbaut\LaravelPipelineJobs\Execution\Shared\StepInvoker;
+use Vherbaut\LaravelPipelineJobs\Execution\Sync\SyncCompensationRunner;
 use Vherbaut\LaravelPipelineJobs\StepDefinition;
 
 /**
@@ -105,6 +108,18 @@ final class PipelineStepJob implements ShouldQueue
     private static array $running = [];
 
     /**
+     * Number of wrappers whose handle() started in this process.
+     *
+     * Lets a wrapper tell a failed dispatch of the next step apart from a
+     * failure raised by that next step when it runs inline (sync queue
+     * driver or `->sync()`), which has already gone through its own
+     * failure path.
+     *
+     * @var int
+     */
+    private static int $startedWrappers = 0;
+
+    /**
      * Create a new pipeline step job.
      *
      * @param PipelineManifest $manifest Mutable manifest tracking steps, index, completed list, and context.
@@ -128,7 +143,7 @@ final class PipelineStepJob implements ShouldQueue
      *   an error, then rethrows to halt the chain.
      * - SkipAndContinue: logs a warning, advances past the failed step,
      *   clears the in-process Throwable reference before forward dispatch
-     *   (NFR19 belt-and-suspenders), dispatches the next PipelineStepJob
+     *   (belt-and-suspenders), dispatches the next PipelineStepJob
      *   when more steps remain, and returns successfully. The wrapper is
      *   not marked failed. A later successful step clears the recorded
      *   failure fields; a later failure overwrites them.
@@ -140,7 +155,7 @@ final class PipelineStepJob implements ShouldQueue
      *   immediately before app()->call([$job, 'handle']).
      * - afterEach: fires INSIDE the try block, after handle() returns
      *   successfully, so a throwing afterEach is caught and routed
-     *   through the standard failure path (AC #6 symmetry with SyncExecutor).
+     *   through the standard failure path (symmetry with SyncExecutor).
      * - onStepFailed: fires inside the catch block after failure-field
      *   recording on the manifest and BEFORE FailStrategy branching.
      *
@@ -149,7 +164,7 @@ final class PipelineStepJob implements ShouldQueue
      * - On the last wrapper's successful completion (currentStepIndex has
      *   advanced past the last step), onSuccess fires first, then onComplete.
      *   Under SkipAndContinue the pipeline reaches this tail regardless of
-     *   intermediate skipped steps (AC #10).
+     *   intermediate skipped steps.
      * - On a failing wrapper under StopImmediately / StopAndCompensate,
      *   onFailure fires AFTER onStepFailed, AFTER the compensation chain is
      *   DISPATCHED (queued compensation jobs execute on their own workers
@@ -164,6 +179,12 @@ final class PipelineStepJob implements ShouldQueue
      */
     public function handle(): void
     {
+        if (CompensatedRunMarker::skipsReplay($this->manifest->pipelineId, self::class)) {
+            return;
+        }
+
+        self::$startedWrappers++;
+
         // Cursor-aware position resolution. When the manifest's
         // nestedCursor is non-empty, the previous wrapper left us inside a
         // nested pipeline at that cursor path; navigate stepClassAt(cursor)
@@ -256,7 +277,7 @@ final class PipelineStepJob implements ShouldQueue
         // position for nested/parallel/branch shapes.
         PipelineEventDispatcher::fireStepCompleted($this->manifest, $outerIndex, $stepClass);
 
-        $this->advanceAndContinueOrTerminate($stepClass);
+        $this->advanceAndContinueOrTerminate($stepClass, $outerIndex);
     }
 
     /**
@@ -334,12 +355,20 @@ final class PipelineStepJob implements ShouldQueue
         // FailStrategy branching for THIS failure (no compensation dispatch,
         // no SkipAndContinue advance; Laravel marks the wrapper failed with
         // the hook exception instead of the original step exception).
-        StepInvoker::fireHooks(
-            $this->manifest->onStepFailedHooks,
-            StepDefinition::fromJobClass($stepClass),
-            $this->manifest->context,
-            $cause,
-        );
+        // The run stops there, so the concurrency slot is released first.
+        try {
+            StepInvoker::fireHooks(
+                $this->manifest->onStepFailedHooks,
+                StepDefinition::fromJobClass($stepClass),
+                $this->manifest->context,
+                $cause,
+            );
+        } catch (Throwable $hookException) {
+            PipelineConcurrencyGate::release($this->manifest->concurrencyKey);
+            $this->manifest->concurrencyKey = null;
+
+            throw $hookException;
+        }
 
         if ($this->manifest->failStrategy === FailStrategy::SkipAndContinue) {
             Log::warning('Pipeline step skipped under SkipAndContinue', [
@@ -350,7 +379,7 @@ final class PipelineStepJob implements ShouldQueue
                 'exception' => $cause->getMessage(),
             ]);
 
-            // NFR19: clear the non-serializable Throwable before dispatching
+            // Clear the non-serializable Throwable before dispatching
             // the next wrapper job so the downstream queue payload stays
             // serializable even outside the structural __serialize guard.
             $this->manifest->failureException = null;
@@ -397,6 +426,66 @@ final class PipelineStepJob implements ShouldQueue
             'exception' => $cause->getMessage(),
         ]);
 
+        $this->terminateWithFailure($stepClass, $outerIndex, $cause);
+    }
+
+    /**
+     * Fail the pipeline when the step succeeded but the next wrapper could not be dispatched.
+     *
+     * The run cannot go on whatever the FailStrategy, so this always takes
+     * the terminal failure path: compensation under StopAndCompensate (the
+     * step that just completed is included), then onFailure, onComplete,
+     * PipelineCompleted, slot release and rethrow. No PipelineStepFailed
+     * event or onStepFailed hook fires because no step threw.
+     *
+     * When the context itself is no longer serializable, compensation jobs
+     * carrying it cannot be queued either, so the chain runs inline in this
+     * worker, which holds the live context.
+     *
+     * @param string $stepClass Fully qualified class name of the step that just completed.
+     * @param int $outerIndex Zero-based outer position of that step.
+     * @param Throwable $exception The exception raised while dispatching the next wrapper.
+     * @return never
+     * @throws Throwable The dispatch exception, or the exception raised by a callback.
+     */
+    private function failAfterDispatchError(string $stepClass, int $outerIndex, Throwable $exception): never
+    {
+        $this->manifest->failureException = $exception;
+        $this->manifest->failedStepClass = $stepClass;
+        $this->manifest->failedStepIndex = $outerIndex;
+
+        if ($this->manifest->failStrategy === FailStrategy::StopAndCompensate) {
+            $this->manifest->nestedCursor = [];
+
+            if ($exception instanceof ContextSerializationFailed) {
+                SyncCompensationRunner::run($this->manifest);
+                CompensatedRunMarker::mark($this->manifest->pipelineId);
+            } else {
+                QueuedCompensationDispatcher::dispatchChain($this->manifest);
+            }
+        }
+
+        Log::error('Pipeline next-step dispatch failed', [
+            'pipelineId' => $this->manifest->pipelineId,
+            'currentStepIndex' => $outerIndex,
+            'stepClass' => $stepClass,
+            'exception' => $exception->getMessage(),
+        ]);
+
+        $this->terminateWithFailure($stepClass, $outerIndex, $exception);
+    }
+
+    /**
+     * Fire the terminal failure callbacks and event, release the slot, and rethrow the cause.
+     *
+     * @param string $stepClass Fully qualified class name of the step the failure is attributed to.
+     * @param int $outerIndex Zero-based outer position of that step.
+     * @param Throwable $cause The exception that ends the run.
+     * @return never
+     * @throws Throwable The cause, or the exception raised by a callback (wrapped as StepExecutionFailed).
+     */
+    private function terminateWithFailure(string $stepClass, int $outerIndex, Throwable $cause): never
+    {
         // Pipeline-level onFailure/onComplete callbacks and
         // PipelineCompleted event fire AFTER per-step onStepFailed,
         // AFTER compensation dispatch, AFTER
@@ -569,11 +658,16 @@ final class PipelineStepJob implements ShouldQueue
      * the terminal onSuccess/onComplete callbacks when the pipeline has
      * exhausted all positions.
      *
+     * When the step completed and dispatching the next wrapper fails before
+     * that wrapper starts, the run goes through the terminal failure path
+     * (see failAfterDispatchError()).
+     *
      * @param string|null $completedStepClass Class-string of the just-completed step, or null for a skipped step.
+     * @param int $outerIndex Zero-based outer position of the just-completed step, used to attribute a dispatch failure.
      *
      * @return void
      */
-    private function advanceAndContinueOrTerminate(?string $completedStepClass): void
+    private function advanceAndContinueOrTerminate(?string $completedStepClass, int $outerIndex = 0): void
     {
         if ($completedStepClass !== null) {
             $this->manifest->markStepCompleted($completedStepClass, $this->resolveCurrentConfig());
@@ -586,7 +680,17 @@ final class PipelineStepJob implements ShouldQueue
         self::advanceCursorOrOuter($this->manifest);
 
         if (self::hasMorePositions($this->manifest)) {
-            $this->dispatchAtCurrentPosition();
+            $startedWrappers = self::$startedWrappers;
+
+            try {
+                $this->dispatchAtCurrentPosition();
+            } catch (Throwable $dispatchException) {
+                if ($completedStepClass === null || self::$startedWrappers !== $startedWrappers) {
+                    throw $dispatchException;
+                }
+
+                $this->failAfterDispatchError($completedStepClass, $outerIndex, $dispatchException);
+            }
 
             return;
         }
@@ -707,9 +811,15 @@ final class PipelineStepJob implements ShouldQueue
      * @param PipelineManifest $manifest The manifest carrying the cursor / outer index / configs for the upcoming step.
      *
      * @return void
+     *
+     * @throws ContextSerializationFailed When the context can no longer be serialized.
      */
     public static function dispatchWrapperFor(PipelineManifest $manifest): void
     {
+        // A step may have left the context non-serializable: report it as
+        // ContextSerializationFailed rather than a raw serialization error.
+        $manifest->context?->validateSerializable();
+
         if ($manifest->nestedCursor !== []) {
             $config = $manifest->stepConfigAt($manifest->nestedCursor);
         } else {

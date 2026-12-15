@@ -6,9 +6,13 @@ namespace Vherbaut\LaravelPipelineJobs\Testing;
 
 use Closure;
 use PHPUnit\Framework\Assert;
+use Vherbaut\LaravelPipelineJobs\ConditionalBranch;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
+use Vherbaut\LaravelPipelineJobs\NestedPipeline;
+use Vherbaut\LaravelPipelineJobs\ParallelStepGroup;
 use Vherbaut\LaravelPipelineJobs\PendingPipelineDispatch;
+use Vherbaut\LaravelPipelineJobs\PipelineBuilder;
 use Vherbaut\LaravelPipelineJobs\PipelineDefinition;
 use Vherbaut\LaravelPipelineJobs\StepDefinition;
 
@@ -63,7 +67,7 @@ class PipelineFake
      * When run() or toListener() is called on the returned builder, the
      * pipeline definition is recorded in this fake without executing any jobs.
      *
-     * @param array<int, string> $jobs Fully qualified job class names to add as pipeline steps.
+     * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Job class names, step definitions, parallel groups, nested pipelines, conditional branches or builders, in execution order.
      * @return FakePipelineBuilder A builder that records pipeline definitions on execution.
      */
     public function make(array $jobs = []): FakePipelineBuilder
@@ -84,7 +88,7 @@ class PipelineFake
      * FakePipelineBuilder::run() call from the destructor executes through the
      * RecordingExecutor and captures per-step context snapshots.
      *
-     * @param array<int, class-string|StepDefinition> $jobs Fully qualified job class names or pre-built step definitions.
+     * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Job class names, step definitions, parallel groups, nested pipelines, conditional branches or builders, in execution order.
      * @return PendingPipelineDispatch A wrapper that records the pipeline on destruction.
      *
      * @throws InvalidPipelineDefinition When a job entry is neither a class-string nor a StepDefinition. Surfaces at construction time.
@@ -101,7 +105,7 @@ class PipelineFake
      * The pipeline definition is built and recorded for assertion.
      *
      * @param string $eventClass Fully qualified event class the pipeline listens to.
-     * @param array<int, class-string> $jobs Fully qualified job class names executed in declared order.
+     * @param array<int, class-string|StepDefinition|ParallelStepGroup|NestedPipeline|ConditionalBranch|PipelineBuilder|PipelineDefinition> $jobs Steps executed for each event, in the same forms as make().
      * @param Closure|null $send Optional context resolver.
      * @return void
      */
@@ -130,6 +134,8 @@ class PipelineFake
      * @param bool $compensationTriggered Whether compensation was triggered during execution.
      * @param array<int, string> $compensationSteps Ordered list of compensation class names that were executed.
      * @return void
+     *
+     * @internal Called by FakePipelineBuilder, not part of the public API.
      */
     public function recordPipeline(
         PipelineDefinition $definition,

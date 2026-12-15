@@ -91,7 +91,7 @@ it('preserves serializable failure-context fields through serialization round-tr
         stepClasses: ['App\\Jobs\\StepOne', 'App\\Jobs\\StepTwo'],
     );
 
-    // Throwable is intentionally never serialized onto queue payloads (Story 5.2 Task 2.4),
+    // Throwable is intentionally never serialized onto queue payloads,
     // so we assert only the scalar failure-context fields round-trip cleanly.
     $manifest->failedStepClass = 'App\\Jobs\\StepTwo';
     $manifest->failedStepIndex = 1;
@@ -143,7 +143,7 @@ it('preserves onStepFailed hooks through SerializableClosure round-trip', functi
 it('restores empty hook arrays when deserializing a legacy payload without hook keys', function () {
     $manifest = PipelineManifest::create(stepClasses: ['App\\Jobs\\Step']);
 
-    // Emulate a legacy queue payload from before Story 6.1 (no hook keys).
+    // Emulate a legacy queue payload without hook keys.
     $legacyPayload = [
         'pipelineId' => $manifest->pipelineId,
         'pipelineName' => null,
@@ -206,7 +206,7 @@ it('preserves onCompleteCallback through SerializableClosure round-trip', functi
 it('restores null callback slots when deserializing a legacy payload without callback keys', function () {
     $manifest = PipelineManifest::create(stepClasses: ['App\\Jobs\\Step']);
 
-    // Emulate a legacy payload from before Story 6.2 (no callback keys).
+    // Emulate a legacy payload without callback keys.
     $legacyPayload = [
         'pipelineId' => $manifest->pipelineId,
         'pipelineName' => null,
@@ -273,10 +273,10 @@ it('preserves stepConfigs through serialization round-trip', function () {
     expect($restored->stepConfigs)->toBe($stepConfigs);
 });
 
-it('preserves pre-Story-7.2 three-key stepConfigs shape through deserialization for backward compatibility', function () {
+it('preserves the legacy three-key stepConfigs shape through deserialization for backward compatibility', function () {
     $manifest = PipelineManifest::create(stepClasses: ['App\\Jobs\\Step']);
 
-    // Legacy payload shape from Story 7.1 (three-key stepConfigs without retry/backoff/timeout).
+    // Legacy payload shape (three-key stepConfigs without retry/backoff/timeout).
     $legacyPayload = [
         'pipelineId' => $manifest->pipelineId,
         'pipelineName' => null,
@@ -370,7 +370,7 @@ it('serializes a manifest containing parallel stepConditions and stepConfigs sha
 it('deserializes a legacy all-string stepClasses payload unchanged', function () {
     $manifest = PipelineManifest::create(stepClasses: ['App\\Jobs\\Step']);
 
-    // Legacy payload predates Story 8.1: $stepClasses is a flat list of class-strings.
+    // Legacy payload predates parallel groups: $stepClasses is a flat list of class-strings.
     $legacyPayload = [
         'pipelineId' => $manifest->pipelineId,
         'pipelineName' => null,
@@ -401,7 +401,7 @@ it('deserializes a legacy all-string stepClasses payload unchanged', function ()
 it('defaults stepConfigs to an empty array when deserializing a legacy payload', function () {
     $manifest = PipelineManifest::create(stepClasses: ['App\\Jobs\\Step']);
 
-    // Legacy payload shape predates Story 7.1 (no stepConfigs key).
+    // Legacy payload shape without a stepConfigs key.
     $legacyPayload = [
         'pipelineId' => $manifest->pipelineId,
         'pipelineName' => null,
@@ -428,7 +428,7 @@ it('defaults stepConfigs to an empty array when deserializing a legacy payload',
     expect($restored->stepConfigs)->toBe([]);
 });
 
-// --- Story 8.2: nested shape serialization + nestedCursor ---------------------------------
+// --- Nested shape serialization + nestedCursor ---------------------------------
 
 it('preserves nested-shape stepClasses through serialization round-trip (only StepDefinition sub-steps)', function (): void {
     $stepClasses = [

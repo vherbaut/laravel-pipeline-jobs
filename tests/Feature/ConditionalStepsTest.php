@@ -15,7 +15,7 @@ beforeEach(function (): void {
     TrackExecutionJob::$executionOrder = [];
 });
 
-// --- AC #1: when() step executes when condition is true ---
+// --- when() step executes when condition is true ---
 
 it('executes a when() step when the condition is true', function (Closure $builderFactory): void {
     $context = new SimpleContext;
@@ -42,7 +42,7 @@ it('executes a when() step when the condition is true', function (Closure $build
         ->step(TrackExecutionJobC::class),
 ]);
 
-// --- AC #2: when() step is skipped when condition is false; pipeline continues ---
+// --- when() step is skipped when condition is false; pipeline continues ---
 
 it('skips a when() step when the condition is false and continues', function (Closure $builderFactory): void {
     $context = new SimpleContext;
@@ -68,7 +68,7 @@ it('skips a when() step when the condition is false and continues', function (Cl
         ->step(TrackExecutionJobC::class),
 ]);
 
-// --- AC #3: unless() executes when condition is false ---
+// --- unless() executes when condition is false ---
 
 it('executes an unless() step when the condition is false', function (Closure $builderFactory): void {
     $context = new SimpleContext;
@@ -92,7 +92,7 @@ it('executes an unless() step when the condition is false', function (Closure $b
         ->unless(fn (SimpleContext $c) => $c->active, TrackExecutionJobB::class),
 ]);
 
-// --- AC #4: unless() is skipped when condition is true ---
+// --- unless() is skipped when condition is true ---
 
 it('skips an unless() step when the condition is true', function (Closure $builderFactory): void {
     $context = new SimpleContext;
@@ -115,7 +115,7 @@ it('skips an unless() step when the condition is true', function (Closure $build
         ->unless(fn (SimpleContext $c) => $c->active, TrackExecutionJobB::class),
 ]);
 
-// --- AC #5: runtime evaluation, post-step mutation observable by later condition ---
+// --- Runtime evaluation, post-step mutation observable by later condition ---
 
 it('evaluates conditions at runtime using context mutated by earlier steps', function (Closure $builderFactory): void {
     $context = new SimpleContext;

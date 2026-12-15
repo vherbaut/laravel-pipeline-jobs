@@ -48,7 +48,7 @@ The `middleware()` method and the `$tries` property of a step class are ignored.
 
 Everything that travels with the pipeline must be serializable.
 
-- **Context properties.** Validated before dispatch. Closures, resources, and anonymous classes trigger an immediate `ContextSerializationFailed` exception.
+- **Context properties.** Validated before the first dispatch and again before each next step is dispatched. Every property is checked, private and inherited ones included, and values nested in arrays or objects are checked too. Closures, resources, and anonymous classes trigger a `ContextSerializationFailed` exception that names the property. When a step leaves the context non serializable, the run goes through the failure path: compensation under `StopAndCompensate`, then `onFailure`, `onComplete`, `PipelineCompleted`, release of the concurrency slot, and `ContextSerializationFailed` in `failed_jobs`. The compensation jobs would carry the same context and cannot be queued either, so they run inline in the worker that detected the problem.
 - **Condition closures** (from `when()` / `unless()`). Wrapped in `SerializableClosure`. Variables captured via `use` must also be serializable.
 - **Lifecycle hook and callback closures.** Same constraint. See [Lifecycle Hooks](lifecycle-hooks.md#queued-mode-notes).
 

@@ -77,7 +77,7 @@ it('executes all queued steps in order on the sync driver', function (Closure $b
         ->step(TrackExecutionJobC::class),
 ]);
 
-// AC #5 canary: EnrichContextJob and ReadContextJob now both use the
+// EnrichContextJob and ReadContextJob now both use the
 // InteractsWithPipeline trait, so this scenario also proves the trait
 // injection path survives the PipelineStepJob serialize/unserialize
 // round-trip on the sync queue driver.
@@ -147,7 +147,7 @@ it('returns null immediately even when ->return() is registered on a queued pipe
         })
         ->run();
 
-    // AC #4: queued pipelines always return null; ->return() is sync-only and
+    // Queued pipelines always return null; ->return() is sync-only and
     // must not be silently evaluated against a partially-executed context.
     expect($result)->toBeNull()
         ->and($closureCallCount)->toBe(0);
@@ -159,7 +159,7 @@ it('returns null immediately even when ->return() is registered on a queued pipe
         ->step(IncrementCountJob::class),
 ]);
 
-// --- Story 6.1: Per-step lifecycle hooks in queued mode ---
+// --- Per-step lifecycle hooks in queued mode ---
 
 it('fires beforeEach and afterEach on the worker process in a queued pipeline', function (): void {
     (new PipelineBuilder([TrackExecutionJobA::class, TrackExecutionJobB::class]))
@@ -183,8 +183,8 @@ it('serializes hook closures across an explicit serialize/unserialize roundtrip 
     // safety. Build the same job the dispatcher would, serialize and
     // unserialize it explicitly (mirroring what a real queue backend does
     // on the worker), then handle() the restored instance and assert the
-    // hook fires with the restored closure. This proves AC #5
-    // (SerializableClosure round-trip) without depending on a specific
+    // hook fires with the restored closure. This proves the
+    // SerializableClosure round-trip without depending on a specific
     // queue backend.
     $builder = (new PipelineBuilder([TrackExecutionJobA::class]))
         ->beforeEach(function (StepDefinition $step): void {
@@ -255,7 +255,7 @@ it('fires onStepFailed in queued mode under StopAndCompensate before dispatching
     // into the same ordered array. With the sync queue driver the whole
     // chain (failure, hook, compensation dispatch, compensation execute)
     // unfolds in-process, so the relative order of the two entries is a
-    // faithful witness to AC #9 queued-path ordering.
+    // faithful witness to the queued-path ordering.
     CompensateJobA::$onHandle = function (): void {
         HookRecorder::$order[] = 'compensate:'.CompensateJobA::class;
     };
@@ -283,7 +283,7 @@ it('fires onStepFailed in queued mode under StopAndCompensate before dispatching
     ])->and(CompensateJobA::$executed)->toBe([CompensateJobA::class]);
 });
 
-// --- Story 6.2: Pipeline-level callbacks (queued mode) ---
+// --- Pipeline-level callbacks (queued mode) ---
 
 it('pipeline-level: fires onSuccess and onComplete on last queued wrapper success', function (): void {
     (new PipelineBuilder([TrackExecutionJobA::class]))
@@ -309,7 +309,7 @@ it('pipeline-level: fires onSuccess only once after the last of a multi-step que
         ->shouldBeQueued()
         ->run();
 
-    // AC #7: onSuccess fires once on the terminal wrapper, NOT on earlier ones.
+    // onSuccess fires once on the terminal wrapper, NOT on earlier ones.
     expect(HookRecorder::$fired)->toBe(['onSuccess']);
 });
 
@@ -333,7 +333,7 @@ it('pipeline-level: fires onFailure and onComplete on queued StopImmediately fai
         // Expected: sync queue driver bubbles the step exception.
     }
 
-    // AC #2, #3, #5: onFailure fires, then onComplete; onSuccess does NOT.
+    // onFailure fires, then onComplete; onSuccess does NOT.
     expect(HookRecorder::$fired)->toBe(['onFailure', 'onComplete']);
 });
 
@@ -361,7 +361,7 @@ it('pipeline-level: fires onFailure after compensation dispatch in queued StopAn
         CompensateJobA::$onHandle = null;
     }
 
-    // AC #11 queued clause: onFailure fires AFTER compensation Bus::chain
+    // onFailure fires AFTER compensation Bus::chain
     // dispatch. Because the sync queue driver executes the chain in-process,
     // the compensation job runs before the rethrow from the failing wrapper's
     // handle() completes and bubbles up — so 'compensate' appears in the
@@ -385,13 +385,13 @@ it('pipeline-level: does NOT fire onFailure under queued SkipAndContinue', funct
         ->shouldBeQueued()
         ->run();
 
-    // AC #10: pipeline terminates via the success tail of the last wrapper,
+    // Pipeline terminates via the success tail of the last wrapper,
     // so onSuccess + onComplete fire; onFailure does NOT fire.
     expect(HookRecorder::$fired)->toBe(['onSuccess', 'onComplete']);
 });
 
 it('pipeline-level: callback closures survive a serialize/unserialize roundtrip on PipelineStepJob', function (): void {
-    // AC #7 direct proof-point: construct a PipelineStepJob wrapping a manifest
+    // Construct a PipelineStepJob wrapping a manifest
     // with all three callback slots populated, serialize/unserialize the job
     // (mirroring what Laravel's queue does on dispatch + worker pickup), then
     // invoke handle() on the reconstructed job and assert callbacks fire.
@@ -426,7 +426,7 @@ it('pipeline-level: callback closures survive a serialize/unserialize roundtrip 
 });
 
 it('pipeline-level: fires terminal callbacks when last queued step fails under SkipAndContinue', function (): void {
-    // P1 regression: the terminal wrapper must fire onSuccess + onComplete
+    // Regression: the terminal wrapper must fire onSuccess + onComplete
     // when advanceStep moves past the last step under SkipAndContinue.
     // Before the fix, the handler returned silently without firing callbacks.
     (new PipelineBuilder([TrackExecutionJobA::class, FailingJob::class]))
@@ -441,13 +441,13 @@ it('pipeline-level: fires terminal callbacks when last queued step fails under S
         ->shouldBeQueued()
         ->run();
 
-    // AC #10: SkipAndContinue pipelines always terminate via the success tail,
+    // SkipAndContinue pipelines always terminate via the success tail,
     // so both terminal callbacks fire even when the last step failed.
     expect(HookRecorder::$fired)->toBe(['onSuccess', 'onComplete']);
 });
 
 it('pipeline-level: fires terminal callbacks when last queued step is conditionally skipped', function (): void {
-    // P2 regression: a last step whose when()/unless() predicate excludes it
+    // Regression: a last step whose when()/unless() predicate excludes it
     // still terminates the pipeline on this wrapper and must fire the
     // terminal callbacks. Before the fix, the skip branch returned silently.
     (new PipelineBuilder)
@@ -467,7 +467,7 @@ it('pipeline-level: fires terminal callbacks when last queued step is conditiona
 });
 
 it('pipeline-level: queued onSuccess throw wraps as StepExecutionFailed with original step exception preserved', function (): void {
-    // P5 coverage + AC #5 queued parity: a throwing onSuccess on the terminal
+    // Queued parity: a throwing onSuccess on the terminal
     // wrapper must land in failed_jobs as StepExecutionFailed. On the success
     // tail there is no prior step exception, so $originalStepException is null.
     try {
@@ -485,7 +485,7 @@ it('pipeline-level: queued onSuccess throw wraps as StepExecutionFailed with ori
     } catch (LogicException $e) {
         // Success tail throws propagate unwrapped (no prior step exception to
         // wrap against); Laravel marks the wrapper failed with the callback
-        // exception per AC #12 queued clause.
+        // exception.
         expect($e->getMessage())->toBe('onSuccess-boom');
     }
 
@@ -493,11 +493,11 @@ it('pipeline-level: queued onSuccess throw wraps as StepExecutionFailed with ori
     expect(HookRecorder::$fired)->toBe([]);
 });
 
-// Story 7.1 note: Bus::fake() captures both dispatch() and dispatch_sync()
+// Note: Bus::fake() captures both dispatch() and dispatch_sync()
 // calls, but into separate assertion channels: Bus::assertDispatched() for
 // async and Bus::assertDispatchedSync() for sync. The sync-step tests below
 // rely on Bus::assertDispatchedSync() as the signal that dispatch_sync() was
-// the branch taken by dispatchFirstStep() / dispatchNextStep() (AC #11).
+// the branch taken by dispatchFirstStep() / dispatchNextStep().
 
 it('per-step queue: dispatches the first step to its configured queue under Bus::fake()', function (): void {
     Bus::fake();
@@ -579,7 +579,7 @@ it('sync step: uses dispatch_sync when first step is marked sync', function (): 
     // Bus::assertDispatchedSync proves dispatch_sync() was the branch taken.
     // BusFake records sync dispatches in a separate channel from async
     // dispatches, so this assertion fails if the executor had fallen back
-    // to dispatch() (AC #11).
+    // to dispatch().
     Bus::assertDispatchedSync(PipelineStepJob::class);
 });
 
@@ -604,7 +604,7 @@ it('sync step: dispatches via dispatch_sync without applying onQueue (queue rout
 it('sync step: exception propagates synchronously under StopImmediately when first step is sync', function (): void {
     // The sync step throws; dispatch_sync (via Bus::dispatchSync under
     // Bus::fake) surfaces the exception into QueuedExecutor::dispatchFirstStep()'s
-    // caller (AC #11). Without Bus::fake the semantics are identical because
+    // caller. Without Bus::fake the semantics are identical because
     // dispatch_sync bypasses the queue layer entirely.
     expect(function (): void {
         (new PipelineBuilder)
@@ -698,7 +698,7 @@ it('default queue: declaration order is irrelevant (declared before any step sti
     );
 });
 
-// --- Story 7.2: per-step retry & timeout ---
+// --- Per-step retry & timeout ---
 
 it('per-step retry (queued): in-process retry under sync queue driver', function (): void {
     // The beforeEach sets the sync queue driver, so handle() runs inline and
@@ -801,7 +801,7 @@ it('dispatch (queued): produces a PipelineStepJob with manifest byte-identical t
     /** @var PipelineStepJob $jobFromDispatch */
     $jobFromDispatch = Bus::dispatched(PipelineStepJob::class)->first();
 
-    // Exclude pipelineId (per-execution UUID) but prove every other field is structurally identical (AC #15).
+    // Exclude pipelineId (per-execution UUID) but prove every other field is structurally identical.
     $strip = static fn (PipelineManifest $m): array => array_diff_key(
         (array) $m,
         ['pipelineId' => null],

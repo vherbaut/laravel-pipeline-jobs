@@ -20,6 +20,9 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <ini name="memory_limit" value="512M"/>
+    </php>
     <logging>
         <junit outputFile="build/report.junit.xml"/>
     </logging>

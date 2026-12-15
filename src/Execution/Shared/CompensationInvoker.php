@@ -27,7 +27,7 @@ use Vherbaut\LaravelPipelineJobs\Events\CompensationFailed as CompensationFailed
  * for compensate() invocation, and exposes two reporting entry points:
  * one for the in-line sync / recording catch blocks and one for the
  * queued `failed()` lifecycle hook (different log message, originalException
- * always null because Throwables do not survive queue serialization per NFR19).
+ * always null because Throwables do not survive queue serialization).
  *
  * @internal
  */
@@ -64,7 +64,7 @@ final class CompensationInvoker
     }
 
     /**
-     * Emit the NFR6 observability pair for an in-line compensation failure (sync / recording path).
+     * Emit the observability pair for an in-line compensation failure (sync / recording path).
      *
      * Writes a structured `Log::error('Pipeline compensation failed', [...])`
      * line and dispatches a `CompensationFailed` event carrying the pipeline
@@ -101,13 +101,13 @@ final class CompensationInvoker
     }
 
     /**
-     * Emit the NFR6 observability pair for a queued compensation wrapper that exhausted its retries.
+     * Emit the observability pair for a queued compensation wrapper that exhausted its retries.
      *
      * Distinct from `reportCompensationFailure()` because the queue lifecycle
      * hook (`CompensationStepJob::failed()`) emits a different log message
      * ("Pipeline compensation failed after retries") and always records
      * `originalException: null` since Throwables do not survive queue
-     * serialization (NFR19). Operators should correlate via pipelineId with
+     * serialization. Operators should correlate via pipelineId with
      * logs emitted by the earlier failed step.
      *
      * @param PipelineManifest $manifest The manifest carrying pipelineId and failedStepClass.
