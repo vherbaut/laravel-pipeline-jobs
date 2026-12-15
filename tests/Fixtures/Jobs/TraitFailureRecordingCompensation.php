@@ -8,7 +8,7 @@ use Vherbaut\LaravelPipelineJobs\Concerns\InteractsWithPipeline;
 use Vherbaut\LaravelPipelineJobs\Context\FailureContext;
 
 /**
- * Fixture exercising the Story 5.3 trait-based failureContext() accessor.
+ * Fixture exercising the trait-based failureContext() accessor.
  *
  * Captures whatever $this->failureContext() returned during handle() into a
  * static log so tests can assert the trait surfaces the same failure metadata

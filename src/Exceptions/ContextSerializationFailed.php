@@ -22,4 +22,19 @@ class ContextSerializationFailed extends PipelineException
             "Property \"{$propertyName}\" on context \"{$className}\" is not serializable: {$reason}",
         );
     }
+
+    /**
+     * Create an exception for a parallel sub-step context that cannot be read back from the cache at fan-in.
+     *
+     * @param string $pipelineId The enclosing pipeline run identifier.
+     * @param int $groupIndex The outer position of the parallel group.
+     * @param int $subStepIndex The zero-based declaration-order index of the sub-step.
+     * @return self
+     */
+    public static function forUnreadableParallelContext(string $pipelineId, int $groupIndex, int $subStepIndex): self
+    {
+        return new self(
+            "Pipeline [{$pipelineId}] parallel group at position {$groupIndex}: the context persisted by sub-step {$subStepIndex} could not be read back from the cache. Parallel groups need a cache store shared by every worker.",
+        );
+    }
 }

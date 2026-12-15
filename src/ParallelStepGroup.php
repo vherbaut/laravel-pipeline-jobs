@@ -34,7 +34,7 @@ use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
  * deep-clones the manifest per sub-step, multiplying the selector evaluation
  * across workers and breaking the single-branch-wins semantic.
  *
- * Payload footprint (NFR11): a parallel group with N sub-steps multiplies
+ * Payload footprint: a parallel group with N sub-steps multiplies
  * the queued payload footprint by N during the batch window because every
  * ParallelStepJob wrapper carries its own deep-cloned PipelineContext plus
  * the full PipelineManifest. Users operating near the 256KB SQS limit must

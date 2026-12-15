@@ -102,7 +102,7 @@ Per-step values always win over pipeline-level defaults. The resolution order fo
 
 1. Explicit per-step value (`->step(X)->retry(3)`).
 2. Pipeline-level default (`->defaultRetry(1)`).
-3. Package default (for retry and backoff, `null` meaning Laravel's own defaults apply; for queue and connection, Laravel's configured defaults).
+3. Package default (for retry and backoff, `null`: a single attempt with no backoff, because the queued wrapper keeps `$tries = 1` whatever the worker's `--tries`; for queue and connection, Laravel's configured defaults).
 
 Example:
 
@@ -137,6 +137,8 @@ All per-step configuration methods throw `InvalidPipelineDefinition` on invalid 
 | `defaultTimeout(int)` | `>= 1` | Can be called before any step |
 
 The "must be called after at least one step" constraint exists because per-step methods modify the last added step. Calling them on an empty builder raises a clear error pointing to the corresponding `default*()` method.
+
+The same constraints apply to the `Step::make()` mutators of the array API (`Step::make(Job::class)->onQueue('')` throws the same `InvalidPipelineDefinition`, with the same message, as `->step(Job::class)->onQueue('')`). The error is raised when the `StepDefinition` is built, before the pipeline runs.
 
 ## Complete Example
 

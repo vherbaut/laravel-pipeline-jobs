@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vherbaut\LaravelPipelineJobs;
 
 use Closure;
+use Vherbaut\LaravelPipelineJobs\Exceptions\InvalidPipelineDefinition;
 
 /**
  * Immutable value object representing a single step in a pipeline definition.
@@ -59,16 +60,18 @@ final class StepDefinition
      * Return a new step definition with the given queue name applied.
      *
      * Immutable with-style: every other field is preserved bit-for-bit from
-     * the original instance. An empty string is accepted at build time; a
-     * zero-length queue name would fail at dispatch inside Laravel's queue
-     * driver, which is the right layer for that error.
+     * the original instance.
      *
      * @param string $queue Queue name to route this step's wrapper dispatch to.
      *
      * @return self A new StepDefinition with the queue override applied.
+     *
+     * @throws InvalidPipelineDefinition When the queue name is empty.
      */
     public function onQueue(string $queue): self
     {
+        StepConfigRules::queue($queue);
+
         return new self(
             jobClass: $this->jobClass,
             compensationJobClass: $this->compensationJobClass,
@@ -92,9 +95,13 @@ final class StepDefinition
      * @param string $connection Queue connection name to route this step's wrapper dispatch to.
      *
      * @return self A new StepDefinition with the connection override applied.
+     *
+     * @throws InvalidPipelineDefinition When the connection name is empty.
      */
     public function onConnection(string $connection): self
     {
+        StepConfigRules::connection($connection);
+
         return new self(
             jobClass: $this->jobClass,
             compensationJobClass: $this->compensationJobClass,
@@ -178,8 +185,7 @@ final class StepDefinition
      * Immutable with-style: every other field is preserved bit-for-bit from
      * the original instance. The count represents the number of RETRY
      * attempts after the initial attempt (a value of 3 means 4 total
-     * attempts: 1 initial + 3 retries). Non-negative validation is the
-     * PipelineBuilder's responsibility.
+     * attempts: 1 initial + 3 retries).
      *
      * Zero semantics: `retry(0)` means "no retry" and has two distinct
      * effects depending on pipeline-level defaults. When no `defaultRetry`
@@ -193,9 +199,13 @@ final class StepDefinition
      * @param int $retry Number of retry attempts after the initial attempt (0 means no retry; explicitly overrides a pipeline-level defaultRetry).
      *
      * @return self A new StepDefinition with the retry override applied.
+     *
+     * @throws InvalidPipelineDefinition When $retry is negative.
      */
     public function retry(int $retry): self
     {
+        StepConfigRules::retry($retry);
+
         return new self(
             jobClass: $this->jobClass,
             compensationJobClass: $this->compensationJobClass,
@@ -220,9 +230,13 @@ final class StepDefinition
      * @param int $backoff Seconds to sleep between retry attempts (0 means no sleep).
      *
      * @return self A new StepDefinition with the backoff override applied.
+     *
+     * @throws InvalidPipelineDefinition When $backoff is negative.
      */
     public function backoff(int $backoff): self
     {
+        StepConfigRules::backoff($backoff);
+
         return new self(
             jobClass: $this->jobClass,
             compensationJobClass: $this->compensationJobClass,
@@ -249,9 +263,13 @@ final class StepDefinition
      * @param int $timeout Maximum execution time in seconds for the queued wrapper.
      *
      * @return self A new StepDefinition with the timeout override applied.
+     *
+     * @throws InvalidPipelineDefinition When $timeout is lower than 1.
      */
     public function timeout(int $timeout): self
     {
+        StepConfigRules::timeout($timeout);
+
         return new self(
             jobClass: $this->jobClass,
             compensationJobClass: $this->compensationJobClass,

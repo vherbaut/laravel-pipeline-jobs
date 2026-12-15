@@ -19,9 +19,9 @@ final class CompensateJobA
      * Captures SimpleContext::$name observed through the trait accessor.
      *
      * Resets to null between tests via TraitAdoptionTest's beforeEach so
-     * compensation scenarios can assert AC #9 (context mutations from
+     * compensation scenarios can assert that context mutations from
      * forward steps remain visible in compensation jobs that use the
-     * trait).
+     * trait.
      *
      * @var string|null
      */

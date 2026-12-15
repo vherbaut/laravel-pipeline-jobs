@@ -89,7 +89,7 @@ final class SyncExecutor implements PipelineExecutor
      * - On terminal success (all steps ran, pipeline returns): onSuccess
      *   fires first, then onComplete. Under FailStrategy::SkipAndContinue the
      *   pipeline reaches the success tail and fires both callbacks regardless
-     *   of whether intermediate steps failed (AC #10).
+     *   of whether intermediate steps failed.
      * - On terminal failure (StopImmediately rethrow, or StopAndCompensate
      *   post-compensation rethrow): onFailure fires first, then onComplete.
      *   Under SkipAndContinue this branch is unreachable.
@@ -199,7 +199,7 @@ final class SyncExecutor implements PipelineExecutor
 
                 $manifest->advanceStep();
 
-                // AC #6: a successful step under SkipAndContinue clears any
+                // A successful step under SkipAndContinue clears any
                 // failure recorded by a previously skipped step. No-op under
                 // StopImmediately / StopAndCompensate because those paths
                 // never set the fields except immediately before rethrowing.
@@ -248,7 +248,7 @@ final class SyncExecutor implements PipelineExecutor
                     // Symmetric with the queued path (PipelineStepJob): drop
                     // the Throwable reference after logging so downstream
                     // observers do not see a stale live exception on the
-                    // manifest (DD #7 belt-and-suspenders).
+                    // manifest (belt-and-suspenders).
                     $manifest->failureException = null;
 
                     $manifest->advanceStep();
@@ -271,7 +271,7 @@ final class SyncExecutor implements PipelineExecutor
                         $exception,
                     );
                 } catch (Throwable $callbackException) {
-                    // AC #12 sync failure path: a throwing onFailure replaces
+                    // A throwing onFailure replaces
                     // the original step exception as the bubbling Throwable;
                     // the original is preserved on
                     // StepExecutionFailed::$originalStepException so
@@ -288,7 +288,7 @@ final class SyncExecutor implements PipelineExecutor
                 try {
                     StepInvoker::firePipelineCallback($manifest->onCompleteCallback, $manifest->context);
                 } catch (Throwable $callbackException) {
-                    // AC #12 sync failure path: a throwing onComplete replaces
+                    // A throwing onComplete replaces
                     // the originally-intended StepExecutionFailed rethrow; the
                     // original step exception is preserved on
                     // StepExecutionFailed::$originalStepException.

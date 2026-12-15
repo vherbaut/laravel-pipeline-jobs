@@ -102,7 +102,7 @@ Les valeurs par étape priment toujours sur les valeurs par défaut au niveau pi
 
 1. Valeur explicite par étape (`->step(X)->retry(3)`).
 2. Valeur par défaut au niveau pipeline (`->defaultRetry(1)`).
-3. Valeur par défaut du package (pour retry et backoff, `null` signifiant que les valeurs par défaut de Laravel s'appliquent ; pour queue et connexion, les valeurs par défaut configurées dans Laravel).
+3. Valeur par défaut du package (pour retry et backoff, `null` : une seule tentative sans backoff, car le wrapper en queue garde `$tries = 1` quel que soit le `--tries` du worker ; pour queue et connexion, les valeurs par défaut configurées dans Laravel).
 
 Exemple :
 
@@ -137,6 +137,8 @@ Toutes les méthodes de configuration par étape lèvent `InvalidPipelineDefinit
 | `defaultTimeout(int)` | `>= 1` | Peut être appelée avant toute étape |
 
 La contrainte "doit être appelée après au moins une étape" existe parce que les méthodes par étape modifient la dernière étape ajoutée. Les appeler sur un builder vide lève une erreur explicite pointant vers la méthode `default*()` correspondante.
+
+Les mêmes contraintes s'appliquent aux mutateurs `Step::make()` de l'API array (`Step::make(Job::class)->onQueue('')` lève la même `InvalidPipelineDefinition`, avec le même message, que `->step(Job::class)->onQueue('')`). L'erreur est levée à la construction du `StepDefinition`, avant l'exécution du pipeline.
 
 ## Exemple complet
 

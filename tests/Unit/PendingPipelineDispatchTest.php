@@ -51,7 +51,7 @@ it('does NOT expose getContext() on the dispatch wrapper', function (): void {
     expect(method_exists(PendingPipelineDispatch::class, 'getContext'))->toBeFalse();
 });
 
-// --- Destructor-timing tests (Task 13, AC #10, AC #11) ---
+// --- Destructor-timing tests ---
 
 it('destructor fires at the end of a bare statement', function (): void {
     Pipeline::dispatch([TrackExecutionJobA::class])->send(new SimpleContext);

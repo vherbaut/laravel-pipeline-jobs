@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Services;
 
 /**
- * Trivial registry service for the Story 9.4 Action-with-DI fixture.
+ * Trivial registry service for the Action-with-DI fixture.
  *
  * Holds a list of recorded values; used to assert that an Action-shape step
  * received both a container-resolved dependency AND the named-bound context.

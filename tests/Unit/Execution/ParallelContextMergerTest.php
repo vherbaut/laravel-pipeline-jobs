@@ -90,3 +90,65 @@ it('preserves the baseline when no sub-step enriched any property', function ():
 it('returns null when the baseline is null (context-less pipeline)', function (): void {
     expect(ParallelContextMerger::merge(null, []))->toBeNull();
 });
+
+it('merges nested associative arrays key by key', function (): void {
+    $baseline = new SimpleContext;
+    $baseline->tags = ['meta' => ['x' => 1]];
+
+    $fromA = new SimpleContext;
+    $fromA->tags = ['meta' => ['x' => 1, 'a' => 'A']];
+
+    $fromB = new SimpleContext;
+    $fromB->tags = ['meta' => ['x' => 1, 'b' => 'B']];
+
+    $merged = ParallelContextMerger::merge($baseline, [$fromA, $fromB]);
+
+    expect($merged->tags)->toBe(['meta' => ['x' => 1, 'a' => 'A', 'b' => 'B']]);
+});
+
+it('ignores keys removed by a sub step', function (): void {
+    $baseline = new SimpleContext;
+    $baseline->tags = ['keep' => 'yes', 'other' => 'no'];
+
+    $fromA = new SimpleContext;
+    $fromA->tags = ['other' => 'changed'];
+
+    $merged = ParallelContextMerger::merge($baseline, [$fromA]);
+
+    expect($merged->tags)->toBe(['keep' => 'yes', 'other' => 'changed']);
+});
+
+it('lets the last sub step replace a reordered list and logs a conflict', function (): void {
+    Log::spy();
+
+    $baseline = new SimpleContext;
+    $baseline->tags = ['x', 'y'];
+
+    $fromA = new SimpleContext;
+    $fromA->tags = ['x', 'y', 'z'];
+
+    $fromB = new SimpleContext;
+    $fromB->tags = ['y', 'x'];
+
+    $merged = ParallelContextMerger::merge($baseline, [$fromA, $fromB]);
+
+    expect($merged->tags)->toBe(['y', 'x']);
+    Log::shouldHaveReceived('warning')->with('Pipeline parallel context merge conflict', Mockery::any())->once();
+});
+
+it('lets the last sub step win on a string key written by two sub steps and logs a conflict', function (): void {
+    Log::spy();
+
+    $baseline = new SimpleContext;
+
+    $fromA = new SimpleContext;
+    $fromA->tags = ['status' => 'a'];
+
+    $fromB = new SimpleContext;
+    $fromB->tags = ['status' => 'b'];
+
+    $merged = ParallelContextMerger::merge($baseline, [$fromA, $fromB]);
+
+    expect($merged->tags)->toBe(['status' => 'b']);
+    Log::shouldHaveReceived('warning')->with('Pipeline parallel context merge conflict', Mockery::on(fn (array $log): bool => $log['key'] === 'status'))->once();
+});

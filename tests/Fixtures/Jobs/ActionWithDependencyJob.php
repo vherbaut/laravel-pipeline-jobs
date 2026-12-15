@@ -9,7 +9,7 @@ use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Services\SimpleContextRegistry;
 
 /**
- * Invokable Action fixture combining container DI with named context binding (Story 9.4 DD #3).
+ * Invokable Action fixture combining container DI with named context binding.
  *
  * Pins that the dispatcher's `'context'` named-parameter binding composes
  * cleanly with Laravel's container resolution of unrelated dependencies.

@@ -151,7 +151,13 @@ it('caches each succeeded ParallelStepJob final context under a deterministic ke
 
     $wrapper->handle();
 
-    $cached = Cache::get(ParallelStepJob::contextCacheKey('test-pipe', 0, 0));
+    $payload = Cache::get(ParallelStepJob::contextCacheKey('test-pipe', 0, 0));
+
+    // Stored as a serialized string so stores that refuse objects
+    // (`cache.serializable_classes = false`) round-trip it intact.
+    expect($payload)->toBeString();
+
+    $cached = unserialize($payload);
 
     expect($cached)->toBeInstanceOf(SimpleContext::class)
         ->and($cached->name)->toBe('enriched');

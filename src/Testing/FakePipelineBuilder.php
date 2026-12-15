@@ -197,7 +197,7 @@ final class FakePipelineBuilder
      *
      * Fluent shorthand for addConditionalBranch(ConditionalBranch::fromArray($selector, $branches, $name)).
      *
-     * @param Closure $selector Selector closure typed Closure(PipelineContext): string.
+     * @param Closure $selector Selector closure invoked with the live context; returns the branch key. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch keys to step values (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition).
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      * @return static
@@ -214,7 +214,7 @@ final class FakePipelineBuilder
     /**
      * Append a step that only runs when the condition evaluates to true.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified class name of the job to execute when the condition holds.
      * @return static
      */
@@ -228,7 +228,7 @@ final class FakePipelineBuilder
     /**
      * Append a step that runs unless the condition evaluates to true.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified class name of the job to execute when the condition is falsy.
      * @return static
      */
@@ -484,7 +484,7 @@ final class FakePipelineBuilder
      * cross-test leakage. The validation guards on key / max / perSeconds
      * remain ACTIVE in both modes.
      *
-     * @param string|Closure(?PipelineContext): string $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key.
+     * @param string|Closure $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key. Called with (?PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param int $max Maximum admitted run() invocations per window; must be >= 1.
      * @param int $perSeconds Window length in seconds; must be >= 1.
      * @return static
@@ -509,7 +509,7 @@ final class FakePipelineBuilder
      * leakage. The validation guards on key / limit remain ACTIVE in both
      * modes.
      *
-     * @param string|Closure(?PipelineContext): string $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key.
+     * @param string|Closure $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key. Called with (?PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param int $limit Maximum number of pipelines admitted simultaneously on the same resolved key; must be >= 1.
      * @return static
      *
@@ -575,7 +575,7 @@ final class FakePipelineBuilder
      * mode, run() always returns null and the closure is silently skipped
      * because no steps actually execute.
      *
-     * @param Closure(?PipelineContext): mixed $callback Closure applied to the final PipelineContext in recording mode.
+     * @param Closure $callback Closure applied to the final PipelineContext in recording mode. Called with (?PipelineContext) and returns mixed; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function return(Closure $callback): static
@@ -608,7 +608,7 @@ final class FakePipelineBuilder
      * The two branches are orthogonal storage slots: calling once with a
      * FailStrategy and once with a Closure registers BOTH independently.
      *
-     * @param FailStrategy|Closure(?PipelineContext, Throwable): void $strategyOrCallback Either the saga strategy or a callback invoked once on terminal pipeline failure.
+     * @param FailStrategy|Closure $strategyOrCallback Either the saga strategy or a callback invoked once on terminal pipeline failure. Called with (?PipelineContext, Throwable) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onFailure(FailStrategy|Closure $strategyOrCallback): static
@@ -629,7 +629,7 @@ final class FakePipelineBuilder
      * Last-write-wins: calling onSuccess() multiple times silently overrides
      * the previously registered closure.
      *
-     * @param Closure(?PipelineContext): void $callback Closure invoked once on terminal pipeline success.
+     * @param Closure $callback Closure invoked once on terminal pipeline success. Called with (?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onSuccess(Closure $callback): static
@@ -650,7 +650,7 @@ final class FakePipelineBuilder
      * Last-write-wins: calling onComplete() multiple times silently overrides
      * the previously registered closure.
      *
-     * @param Closure(?PipelineContext): void $callback Closure invoked once on pipeline termination.
+     * @param Closure $callback Closure invoked once on pipeline termination. Called with (?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onComplete(Closure $callback): static
@@ -675,7 +675,7 @@ final class FakePipelineBuilder
      * Append-semantic like PipelineBuilder::beforeEach(); multiple
      * registrations accumulate in registration order.
      *
-     * @param Closure(StepDefinition, ?PipelineContext): void $hook Closure invoked before each non-skipped step.
+     * @param Closure $hook Closure invoked before each non-skipped step. Called with (StepDefinition, ?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function beforeEach(Closure $hook): static
@@ -691,7 +691,7 @@ final class FakePipelineBuilder
      * Delegates to the underlying PipelineBuilder. Same recording-mode
      * semantics as beforeEach().
      *
-     * @param Closure(StepDefinition, ?PipelineContext): void $hook Closure invoked after each successful step.
+     * @param Closure $hook Closure invoked after each successful step. Called with (StepDefinition, ?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function afterEach(Closure $hook): static
@@ -709,7 +709,7 @@ final class FakePipelineBuilder
      * onStepFailed() is an append-semantic observability hook,
      * onFailure(FailStrategy) is a last-write-wins strategy setter.
      *
-     * @param Closure(StepDefinition, ?PipelineContext, Throwable): void $hook Closure invoked on step failure.
+     * @param Closure $hook Closure invoked on step failure. Called with (StepDefinition, ?PipelineContext, Throwable) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onStepFailed(Closure $hook): static
@@ -771,11 +771,13 @@ final class FakePipelineBuilder
      * and the list of completed steps alongside the definition. The registered
      * return closure (if any) is applied to the final context and its result
      * is returned, matching PipelineBuilder::run() semantics. When a step
-     * fails, compensation metadata is recorded and run() returns null; the
-     * return closure is NOT invoked, mirroring the real builder's contract
-     * (callbacks never see aborted runs).
+     * fails, compensation metadata is recorded and StepExecutionFailed is
+     * rethrown, as PipelineBuilder::run() does; the return closure is NOT
+     * invoked.
      *
-     * @return mixed The return-closure result when ->return() is registered AND recording mode completed successfully; the final PipelineContext (or null) in recording mode without a callback; always null in fake (non-recording) mode or when a step fails in recording mode.
+     * @return mixed The return-closure result when ->return() is registered AND recording mode completed successfully; the final PipelineContext (or null) in recording mode without a callback; always null in fake (non-recording) mode.
+     *
+     * @throws StepExecutionFailed When a step fails in recording mode; the trace is recorded first.
      */
     public function run(): mixed
     {
@@ -790,16 +792,15 @@ final class FakePipelineBuilder
      * @param PipelineDefinition $definition The pipeline definition to record.
      * @param PipelineContext|null $resolvedContext The resolved pipeline context.
      * @return mixed The value documented on run().
+     *
+     * @throws StepExecutionFailed When a step fails in recording mode; the trace is recorded first.
      */
     public function record(PipelineDefinition $definition, ?PipelineContext $resolvedContext): mixed
     {
         if ($this->fake->isRecording()) {
-            try {
-                $finalContext = $this->executeWithRecording($definition, $resolvedContext);
-            } catch (StepExecutionFailed) {
-                // Parity with PipelineBuilder::run(): step failure aborts before ->return() fires.
-                return null;
-            }
+            // A failing step throws StepExecutionFailed out of run(), as in
+            // production; the trace is recorded before the exception leaves.
+            $finalContext = $this->executeWithRecording($definition, $resolvedContext);
 
             if ($this->returnCallback !== null) {
                 return ($this->returnCallback)($finalContext);
@@ -810,7 +811,7 @@ final class FakePipelineBuilder
 
         $this->fake->recordPipeline($definition, $resolvedContext);
 
-        // AC #9: fake mode always returns null; return() applies in recording mode only.
+        // Fake mode always returns null; return() applies in recording mode only.
         return null;
     }
 
@@ -869,8 +870,9 @@ final class FakePipelineBuilder
         // Admission-control gates active in recording mode (mirrors
         // PipelineBuilder::run()). Rate-limit BEFORE concurrency so a quota
         // rejection does not consume a slot.
-        PipelineRateLimiter::gate($definition->rateLimitPolicy, $resolvedContext);
+        $rateLimitKey = PipelineRateLimiter::check($definition->rateLimitPolicy, $resolvedContext);
         $concurrencyKey = PipelineConcurrencyGate::acquire($definition->concurrencyPolicy, $resolvedContext);
+        PipelineRateLimiter::hit($definition->rateLimitPolicy, $rateLimitKey);
 
         // Setup-window guard (mirrors PipelineBuilder::run()):
         // release the slot if manifest construction or closure wrapping
@@ -1084,7 +1086,7 @@ final class FakePipelineBuilder
      *
      * Mirrors PipelineBuilder::buildNestedStepClassesPayload() so the
      * RecordingExecutor sees the same discriminator-tagged recursive shape
-     * as SyncExecutor under Pipeline::fake()->recording() (AC #14).
+     * as SyncExecutor under Pipeline::fake()->recording().
      *
      * @param NestedPipeline $nested The nested wrapper whose inner definition is walked.
      *

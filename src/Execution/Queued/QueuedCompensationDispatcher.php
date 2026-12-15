@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
 use Vherbaut\LaravelPipelineJobs\Execution\CompensationStepJob;
+use Vherbaut\LaravelPipelineJobs\Execution\Shared\CompensatedRunMarker;
 
 /**
  * Queued compensation chain dispatcher.
@@ -20,7 +21,7 @@ use Vherbaut\LaravelPipelineJobs\Execution\CompensationStepJob;
  * runs on its own worker in reverse order. Short-circuits to no dispatch
  * when no completed step declared a compensation.
  *
- * NFR19: Clears the non-serializable Throwable from the manifest BEFORE
+ * Clears the non-serializable Throwable from the manifest BEFORE
  * `Bus::chain()` serializes each CompensationStepJob's payload so queued
  * compensations never fail deserialization. The wrapped jobs share the same
  * manifest reference, so nulling here protects every queued compensation
@@ -52,11 +53,15 @@ final class QueuedCompensationDispatcher
             return;
         }
 
-        // NFR19: clear the non-serializable throwable before Bus::chain serializes the payloads.
+        // Clear the non-serializable throwable before Bus::chain serializes the payloads.
         $manifest->failureException = null;
 
         try {
             Bus::chain($chain)->dispatch();
+
+            // A forward job of this run replayed later (queue:retry) must
+            // not resume a saga whose compensation is under way.
+            CompensatedRunMarker::mark($manifest->pipelineId);
         } catch (Throwable $dispatchException) {
             // A failure to dispatch the compensation chain (queue driver
             // unavailable, serialization failure) must not mask the original

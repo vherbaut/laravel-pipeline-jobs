@@ -81,7 +81,7 @@ it('drains a queued conditional branch under StopAndCompensate and compensates o
         ->and(CompensateJobB::$executed)->toBe([]);
 });
 
-it('drains a queued conditional branch embedded inside a nested pipeline (branch-inside-nested AC #13)', function (): void {
+it('drains a queued conditional branch embedded inside a nested pipeline (branch-inside-nested)', function (): void {
     $context = new SimpleContext;
     $context->name = 'left';
 

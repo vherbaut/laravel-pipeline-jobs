@@ -29,8 +29,8 @@ Tout pipeline déclare sa gestion des échecs via `onFailure(FailStrategy)`. Le 
 
 | Stratégie | Comportement en cas d'échec d'une étape |
 |-----------|------------------------------------------|
-| `FailStrategy::StopImmediately` (défaut) | Relance l'échec sous forme de `StepExecutionFailed`. Aucune compensation ne s'exécute. |
-| `FailStrategy::StopAndCompensate` | Exécute la chaîne de compensation en ordre inverse sur les étapes complétées, puis relance `StepExecutionFailed`. |
+| `FailStrategy::StopImmediately` (défaut) | Relance l'échec sous forme de `StepExecutionFailed` (mode synchrone). Aucune compensation ne s'exécute. En mode queue, le worker relance à la place l'exception d'origine de l'étape, que `failed_jobs` enregistre. |
+| `FailStrategy::StopAndCompensate` | Exécute la chaîne de compensation en ordre inverse sur les étapes complétées, puis relance `StepExecutionFailed` (mode synchrone). En mode queue, le worker relance à la place l'exception d'origine de l'étape, que `failed_jobs` enregistre. |
 | `FailStrategy::SkipAndContinue` | Logue un avertissement, ignore l'étape fautive et reprend avec la suivante. Le pipeline ne lève pas d'exception. Aucune compensation ne s'exécute. |
 
 ## Comment StopAndCompensate fonctionne
@@ -39,7 +39,9 @@ Tout pipeline déclare sa gestion des échecs via `onFailure(FailStrategy)`. Le 
 2. Si `CreateShipment` lève une exception, la compensation se déclenche.
 3. Seules les étapes **complétées** sont compensées, dans l'**ordre inverse** : `RefundCustomer` d'abord, puis `ReleaseInventory`.
 4. `CancelShipment` n'est **pas** appelé car `CreateShipment` n'a jamais été complété.
-5. L'exception d'origine est relancée sous forme de `StepExecutionFailed` une fois la chaîne terminée (best effort en synchrone, la chaîne s'arrête à la première compensation qui lève en queued).
+5. En mode synchrone, l'exception d'origine est relancée sous forme de `StepExecutionFailed` une fois la chaîne terminée (best effort : chaque compensation s'exécute même si l'une d'elles lève). En mode queue, la chaîne est dispatchée sous forme de jobs qui s'arrêtent à la première compensation qui lève, et le worker relance l'exception d'origine de l'étape, que `failed_jobs` enregistre.
+
+**Rejouer une exécution compensée.** En mode queue, le job de l'étape en échec arrive dans `failed_jobs`. Une fois son exécution compensée, rejouer ce job avec `queue:retry` (y compris `queue:retry all`) ne fait rien : le job journalise `Pipeline job skipped: the run was already compensated` et se termine, si bien que la saga n'est jamais à moitié annulée et à moitié appliquée. Le package enregistre les exécutions compensées dans le store de cache par défaut pendant 7 jours. Un job rejoué après ce délai, ou avec un store de cache vidé entre temps, s'exécute de nouveau : nettoyez donc les `failed_jobs` des exécutions compensées plutôt que de les rejouer à l'aveugle. Les exécutions en échec sous `StopImmediately` ne sont pas concernées : rejouer leur étape en échec reprend l'exécution, comme avant.
 
 ## Comment SkipAndContinue fonctionne
 
@@ -114,7 +116,7 @@ Les implémentations peuvent conserver la signature à un seul argument (`compen
 |-----------|------|-------------|
 | `failedStepClass` | `string` | FQCN de l'étape qui a levé. |
 | `failedStepIndex` | `int` | Index (base zéro) de l'étape fautive. |
-| `exception` | `?\Throwable` | L'exception d'origine (non null en sync, toujours null en queued selon NFR19, car `Throwable` est exclu du payload sérialisé). |
+| `exception` | `?\Throwable` | L'exception d'origine (non null en sync, toujours null en queued, car `Throwable` est exclu du payload sérialisé). |
 
 On y accède depuis n'importe quel job de compensation.
 

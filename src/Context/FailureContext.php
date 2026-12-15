@@ -20,7 +20,7 @@ use Throwable;
  *
  * In sync execution, all three properties are populated at invocation time. In
  * queued execution, $exception is null by design: the Throwable is intentionally
- * excluded from serialized queue payloads (NFR19 / PipelineManifest::__serialize).
+ * excluded from serialized queue payloads (PipelineManifest::__serialize).
  */
 final readonly class FailureContext
 {
@@ -29,7 +29,7 @@ final readonly class FailureContext
      *
      * @param string $failedStepClass Fully qualified class name of the step that threw.
      * @param int $failedStepIndex Zero-based index of the failing step within the pipeline's ordered step list.
-     * @param Throwable|null $exception Throwable raised by the failing step. Null when built from a queued manifest payload because Throwables are deliberately excluded from serialization (NFR19).
+     * @param Throwable|null $exception Throwable raised by the failing step. Null when built from a queued manifest payload because Throwables are deliberately excluded from serialization.
      * @return void
      */
     public function __construct(

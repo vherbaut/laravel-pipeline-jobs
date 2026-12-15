@@ -8,7 +8,7 @@ use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Contracts\CompensableJob;
 
 /**
- * Fixture exercising the Story 5.2 CompensableJob interface bridge.
+ * Fixture exercising the CompensableJob interface bridge.
  *
  * Deliberately does NOT use the InteractsWithPipeline trait: when the
  * compensation bridge in SyncExecutor / RecordingExecutor / CompensationStepJob

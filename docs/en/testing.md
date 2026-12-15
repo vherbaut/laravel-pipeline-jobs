@@ -41,6 +41,8 @@ Recording mode goes further: it actually executes your pipeline steps (synchrono
 
 Enable recording mode by calling `recording()` on the fake.
 
+A failing step behaves as in production: `run()` (and a recorded listener) throws `StepExecutionFailed`, so your application code goes down the same failure path under test. The trace is recorded before the exception leaves, so step and compensation assertions still work after you catch it.
+
 ```php
 it('executes all order steps and updates context', function () {
     $fake = Pipeline::fake()->recording();
@@ -95,7 +97,7 @@ it('executes all order steps and updates context', function () {
 | `getRecordedContext()` | Retrieve the recorded context object. |
 | `getContextAfterStep(string $jobClass)` | Retrieve the context snapshot taken after a specific step. |
 
-All assertion methods accept an optional `?int $pipelineIndex` parameter. When `null` (the default), assertions apply to the most recently recorded pipeline. Pass an index to target a specific pipeline when multiple pipelines were dispatched in a single test.
+Every assertion accepts an optional `?int $pipelineIndex` parameter, except `assertPipelineRan()`, `assertPipelineRanWith()`, `assertNoPipelinesRan()` and `assertPipelineRanTimes()`, which look at every recorded pipeline and take no index. When `null` (the default), assertions apply to the most recently recorded pipeline. Pass an index to target a specific pipeline when multiple pipelines were dispatched in a single test.
 
 ## Context Snapshots
 

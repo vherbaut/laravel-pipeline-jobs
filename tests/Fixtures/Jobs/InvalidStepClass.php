@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Jobs;
 
 /**
- * Invalid step fixture for Story 9.4 AC #4.
+ * Invalid step fixture: a class without handle() or __invoke().
  *
  * Defines NEITHER `handle()` NOR `__invoke()`; used to verify that the
  * dispatcher throws InvalidPipelineDefinition with the documented message

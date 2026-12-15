@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
+use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Jobs\CompensateJobA;
@@ -27,13 +28,14 @@ beforeEach(function (): void {
 it('runs compensation in reverse order when middle step fails in a 3-step pipeline', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(TrackExecutionJobA::class)->compensateWith(CompensateJobA::class)
         ->step(FailingJob::class)->compensateWith(CompensateJobC::class)
         ->step(TrackExecutionJobB::class)->compensateWith(CompensateJobB::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     // Only TrackExecutionJobA completed before failure
     Pipeline::assertStepExecuted(TrackExecutionJobA::class);
@@ -53,9 +55,10 @@ it('runs compensation in reverse order when middle step fails in a 3-step pipeli
 it('assertCompensationNotTriggered passes when no compensation is defined and step fails', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make([TrackExecutionJobA::class, FailingJob::class, TrackExecutionJobC::class])
+    expect(fn () => Pipeline::make([TrackExecutionJobA::class, FailingJob::class, TrackExecutionJobC::class])
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertCompensationNotTriggered();
 });
@@ -65,13 +68,14 @@ it('assertCompensationNotTriggered passes when no compensation is defined and st
 it('only compensates steps that have compensation defined', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(TrackExecutionJobA::class)->compensateWith(CompensateJobA::class)
         ->step(TrackExecutionJobB::class)
         ->step(FailingJob::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertCompensationWasTriggered();
     Pipeline::assertCompensationRan(CompensateJobA::class);
@@ -84,7 +88,7 @@ it('only compensates steps that have compensation defined', function (): void {
 it('works with the fluent step()->compensateWith() API', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(TrackExecutionJobA::class)
         ->compensateWith(CompensateJobA::class)
         ->step(TrackExecutionJobB::class)
@@ -92,7 +96,8 @@ it('works with the fluent step()->compensateWith() API', function (): void {
         ->step(FailingJob::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertCompensationWasTriggered();
     Pipeline::assertCompensationExecutedInOrder([
@@ -106,13 +111,14 @@ it('works with the fluent step()->compensateWith() API', function (): void {
 it('compensation and step assertions work together on same recorded pipeline', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(TrackExecutionJobA::class)->compensateWith(CompensateJobA::class)
         ->step(TrackExecutionJobB::class)->compensateWith(CompensateJobB::class)
         ->step(FailingJob::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertStepExecuted(TrackExecutionJobA::class);
     Pipeline::assertStepExecuted(TrackExecutionJobB::class);
@@ -136,12 +142,13 @@ it('compensation and step assertions work together on same recorded pipeline', f
 it('compensation and context assertions work together (context state at failure point)', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(EnrichContextJob::class)->compensateWith(CompensateJobA::class)
         ->step(FailingJob::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertContextHas('name', 'enriched');
 
@@ -157,14 +164,15 @@ it('does not run compensation for a conditional step that was skipped', function
     $context = new SimpleContext;
     $context->active = false;
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(TrackExecutionJobA::class)->compensateWith(CompensateJobA::class)
         ->when(fn (SimpleContext $c) => $c->active, TrackExecutionJobB::class)
         ->compensateWith(CompensateJobB::class)
         ->step(FailingJob::class)->compensateWith(CompensateJobC::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send($context)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertStepExecuted(TrackExecutionJobA::class);
     Pipeline::assertStepNotExecuted(TrackExecutionJobB::class);

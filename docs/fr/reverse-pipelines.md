@@ -23,6 +23,8 @@ $forward->reverse()->send(new OrderContext(order: $order))->run();
 
 `reverse()` retourne une **nouvelle** instance de `PipelineBuilder`. Le builder original n'est pas modifié, vous pouvez conserver les deux variantes côte à côte.
 
+`reverse()` est aussi disponible sur le wrapper de dispatch : `Pipeline::dispatch([StepA::class, StepB::class])->reverse()` exécute `StepB` puis `StepA`. Le wrapper conserve le builder inversé et l'exécute quand il sort de portée.
+
 ## Ce qui est inversé
 
 Seules les **positions extérieures** du pipeline sont inversées. Les structures internes (groupes parallèles, pipelines imbriqués, branches conditionnelles) sont préservées **telles quelles**.
@@ -56,7 +58,7 @@ Tous les champs de niveau pipeline sont copiés tels quels sur le builder invers
 - Callbacks de niveau pipeline (`onSuccess`, `onFailure`, `onComplete`).
 - Gates d'admission (`rateLimit`, `maxConcurrent`).
 
-La configuration par step portée par chaque `StepDefinition` (queue, retry, `when`, `compensateWith`, etc.) voyage aussi avec le step. Un step portant un prédicat `when()` évalue toujours ce prédicat au runtime contre le contexte vivant, à sa **nouvelle** position dans le pipeline inversé.
+La configuration par step portée par chaque `StepDefinition` (queue, retry, `when`, compensation, etc.) voyage aussi avec le step. Un step portant un prédicat `when()` évalue toujours ce prédicat au runtime contre le contexte vivant, à sa **nouvelle** position dans le pipeline inversé.
 
 ## Interaction avec la compensation
 

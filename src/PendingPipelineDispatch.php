@@ -32,7 +32,7 @@ use Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder;
  * Users who need any of these terminal / accessor methods must stay on
  * Pipeline::make()->run() (or Pipeline::listen() for listener registration).
  *
- * ### Destruct timing (AC #10)
+ * ### Destruct timing
  *
  * - Bare statement: the temporary wrapper's destructor fires at the end of the
  *   statement, before the next statement begins. This is the intended idiom
@@ -41,7 +41,7 @@ use Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder;
  *   scope (end of function / method / closure) or is explicitly unset(). Users
  *   who assign should prefer Pipeline::make()->run() for deterministic timing.
  *
- * ### Exception propagation (AC #11)
+ * ### Exception propagation
  *
  * Exceptions thrown from the wrapped builder's run() propagate verbatim out of
  * the destructor. PHP 7+ allows destructor exceptions to propagate during
@@ -85,14 +85,14 @@ class PendingPipelineDispatch
      *
      * The union type accepts both the production PipelineBuilder and the
      * FakePipelineBuilder used under Pipeline::fake(); the fake duplicates the
-     * fluent surface so the wrapper works identically in test contexts. The
-     * property is readonly to enforce the invariant that the builder reference
-     * cannot be swapped mid-chain — mutation happens THROUGH the wrapper's
-     * proxy methods, which call into the builder.
+     * fluent surface so the wrapper works identically in test contexts.
+     * Mutation happens THROUGH the wrapper's proxy methods, which call into
+     * the builder. reverse() is the only proxy that swaps the reference,
+     * because the builder's reverse() returns a new builder.
      *
      * @param PipelineBuilder|FakePipelineBuilder $builder The underlying builder whose fluent surface this wrapper proxies.
      */
-    public function __construct(private readonly PipelineBuilder|FakePipelineBuilder $builder) {}
+    public function __construct(private PipelineBuilder|FakePipelineBuilder $builder) {}
 
     /**
      * Execute the wrapped builder's run() exactly once when the wrapper goes out of scope.
@@ -100,10 +100,10 @@ class PendingPipelineDispatch
      * The hasRun flag is flipped to true BEFORE the run() call so a throwing
      * run() does not cause a subsequent destruct (theoretically impossible
      * under PHP's reference-counting model) to re-execute the pipeline. The
-     * return value of run() is intentionally discarded per AC #6; use
+     * return value of run() is intentionally discarded; use
      * Pipeline::make()->run() when the final context is needed.
      *
-     * Exceptions propagate verbatim (AC #11), matching Laravel's PendingDispatch.
+     * Exceptions propagate verbatim, matching Laravel's PendingDispatch.
      *
      * @return void
      */
@@ -140,7 +140,7 @@ class PendingPipelineDispatch
     /**
      * Disable cloning: the wrapper's auto-run contract is not clone-safe.
      *
-     * A cloned wrapper would inherit the same readonly builder reference but
+     * A cloned wrapper would inherit the same builder reference but
      * reset $hasRun to false on the clone semantics, causing two destructors
      * to invoke $this->builder->run() on the same underlying builder. Rather
      * than silently double-dispatch, this hook cancels the clone so its
@@ -287,7 +287,7 @@ class PendingPipelineDispatch
      *
      * Append a conditional branch group built from a selector closure and a branches map.
      *
-     * @param Closure $selector Selector closure typed Closure(PipelineContext): string.
+     * @param Closure $selector Selector closure invoked with the live context; returns the branch key. Called with (PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param array<array-key, mixed> $branches Map of branch keys to step values (class-string, StepDefinition, NestedPipeline, PipelineBuilder, or PipelineDefinition).
      * @param string|null $name Optional user-visible branch name for observability; defaults to null.
      * @return static
@@ -306,7 +306,7 @@ class PendingPipelineDispatch
      *
      * Append a step that only runs when the condition evaluates to true.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified class name of the job to execute when the condition holds.
      * @return static
      */
@@ -322,7 +322,7 @@ class PendingPipelineDispatch
      *
      * Append a step that runs unless the condition evaluates to true.
      *
-     * @param Closure(PipelineContext): bool $condition Predicate evaluated against the live PipelineContext.
+     * @param Closure $condition Predicate evaluated against the live PipelineContext. Called with (PipelineContext) and returns bool; the context parameter may be typed with your context subclass.
      * @param string $jobClass Fully qualified class name of the job to execute when the condition is falsy.
      * @return static
      */
@@ -542,7 +542,7 @@ class PendingPipelineDispatch
      * Configure a pipeline-level rate-limit policy gated at admission time.
      * Last-write-wins. Zero-overhead when NOT called.
      *
-     * @param string|Closure(?PipelineContext): string $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key.
+     * @param string|Closure $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key. Called with (?PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param int $max Maximum admitted run() invocations per window; must be >= 1.
      * @param int $perSeconds Window length in seconds; must be >= 1.
      * @return static
@@ -564,7 +564,7 @@ class PendingPipelineDispatch
      * Configure a pipeline-level concurrency-limit policy gated at admission
      * time. Last-write-wins. Zero-overhead when NOT called.
      *
-     * @param string|Closure(?PipelineContext): string $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key.
+     * @param string|Closure $keyOrResolver Literal key string OR Closure invoked at admission time with the resolved context returning the key. Called with (?PipelineContext) and returns string; the context parameter may be typed with your context subclass.
      * @param int $limit Maximum number of pipelines admitted simultaneously on the same resolved key; must be >= 1.
      * @return static
      *
@@ -609,6 +609,24 @@ class PendingPipelineDispatch
     }
 
     /**
+     * Proxies PipelineBuilder::reverse() and returns the wrapper for chainability.
+     *
+     * The builder's reverse() returns a new builder with the outer steps
+     * declared so far in reverse order; the wrapper keeps that new builder
+     * and runs it when it goes out of scope. Steps added after reverse() are
+     * appended after the reversed ones, as on the builder. See
+     * {@see PipelineBuilder::reverse()} for full semantics.
+     *
+     * @return static
+     */
+    public function reverse(): static
+    {
+        $this->builder = $this->builder->reverse();
+
+        return $this;
+    }
+
+    /**
      * Proxies PipelineBuilder::dispatchEvents() and returns the wrapper for chainability.
      *
      * Opt in to Laravel event dispatch for PipelineStepCompleted,
@@ -630,7 +648,7 @@ class PendingPipelineDispatch
      *
      * Configure the pipeline's failure reaction (strategy enum or terminal callback).
      *
-     * @param FailStrategy|(Closure(?PipelineContext, \Throwable): void) $strategyOrCallback Either the saga strategy to apply, or a callback invoked once on terminal pipeline failure.
+     * @param FailStrategy|Closure $strategyOrCallback Either the saga strategy to apply, or a callback invoked once on terminal pipeline failure. Called with (?PipelineContext, Throwable) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onFailure(FailStrategy|Closure $strategyOrCallback): static
@@ -645,7 +663,7 @@ class PendingPipelineDispatch
      *
      * Register a closure invoked once when the pipeline reaches its terminal success branch.
      *
-     * @param Closure(?PipelineContext): void $callback Closure invoked once on terminal pipeline success.
+     * @param Closure $callback Closure invoked once on terminal pipeline success. Called with (?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onSuccess(Closure $callback): static
@@ -660,7 +678,7 @@ class PendingPipelineDispatch
      *
      * Register a closure invoked once when the pipeline terminates (success or failure).
      *
-     * @param Closure(?PipelineContext): void $callback Closure invoked once on pipeline termination.
+     * @param Closure $callback Closure invoked once on pipeline termination. Called with (?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onComplete(Closure $callback): static
@@ -675,7 +693,7 @@ class PendingPipelineDispatch
      *
      * Register a closure invoked immediately before each non-skipped step executes.
      *
-     * @param Closure(StepDefinition, ?PipelineContext): void $hook Closure invoked before each non-skipped step.
+     * @param Closure $hook Closure invoked before each non-skipped step. Called with (StepDefinition, ?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function beforeEach(Closure $hook): static
@@ -690,7 +708,7 @@ class PendingPipelineDispatch
      *
      * Register a closure invoked after each step's handle() returns successfully.
      *
-     * @param Closure(StepDefinition, ?PipelineContext): void $hook Closure invoked after each successful step.
+     * @param Closure $hook Closure invoked after each successful step. Called with (StepDefinition, ?PipelineContext) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function afterEach(Closure $hook): static
@@ -705,7 +723,7 @@ class PendingPipelineDispatch
      *
      * Register a closure invoked when a step throws (including throws from other hooks).
      *
-     * @param Closure(StepDefinition, ?PipelineContext, \Throwable): void $hook Closure invoked when a step or hook throws.
+     * @param Closure $hook Closure invoked when a step or hook throws. Called with (StepDefinition, ?PipelineContext, Throwable) and returns void; the context parameter may be typed with your context subclass.
      * @return static
      */
     public function onStepFailed(Closure $hook): static

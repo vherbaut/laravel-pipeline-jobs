@@ -30,7 +30,7 @@ use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Jobs\TrackExecutionJobB;
 // for the same path, so the bootstrap lives in Pest.php.
 
 // Integration tests intentionally cover the array API only: dual-API parity
-// is already pinned at the builder layer by Story 8.1's unit/feature tests
+// is already pinned at the builder layer by the unit/feature tests
 // and both APIs converge at PipelineBuilder::build() before any fan-out
 // dispatch. Repeating a database-backed drain for the fluent API would
 // double the wall-clock cost with no coverage gain.
@@ -303,7 +303,7 @@ it('records sub-step completion via the succeeded cache signal when the pipeline
     $this->drainQueue();
 
     // Both sub-steps drove markStepCompleted off their succeeded-signal
-    // cache entry (post-P2 patch): $manifest->completedSteps carries both
+    // cache entry: $manifest->completedSteps carries both
     // class names in declaration order even without a context entry.
     expect(ManifestSnapshotObserverJob::$observed)->toBeTrue()
         ->and(ManifestSnapshotObserverJob::$completedSteps)

@@ -115,7 +115,8 @@ it('does not record a step that calls fail() as executed', function (): void {
     QueueInteractingJob::$interaction = fn (QueueInteractingJob $job) => $job->fail('nope');
     Pipeline::fake()->recording();
 
-    Pipeline::make([QueueInteractingJob::class, TrackExecutionJobB::class])->run();
+    expect(fn () => Pipeline::make([QueueInteractingJob::class, TrackExecutionJobB::class])->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertStepNotExecuted(QueueInteractingJob::class);
     Pipeline::assertStepNotExecuted(TrackExecutionJobB::class);

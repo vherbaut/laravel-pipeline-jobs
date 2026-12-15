@@ -63,7 +63,9 @@ function workUntilKilledByTimeout(): void
 
     if ($workerPid === 0) {
         ob_start();
-        app(Kernel::class)->call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+        // The forked worker inherits the memory of the whole test run: lift
+        // the default 128 MB worker threshold so it does not stop early.
+        app(Kernel::class)->call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0, '--memory' => 4096]);
         posix_kill(getmypid(), SIGKILL);
     }
 

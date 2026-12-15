@@ -21,7 +21,7 @@ use Vherbaut\LaravelPipelineJobs\Events\PipelineStepFailed;
  *
  * - If $manifest->dispatchEvents is false, each method is a no-op. No event
  *   object is constructed, no Event::dispatch() is called, no listener
- *   resolution is triggered. This is the zero-overhead guarantee (AC #17):
+ *   resolution is triggered. This is the zero-overhead guarantee:
  *   pipelines that did not call PipelineBuilder::dispatchEvents() pay
  *   literally nothing for the feature.
  * - If $manifest->dispatchEvents is true, the helper instantiates the
@@ -30,7 +30,7 @@ use Vherbaut\LaravelPipelineJobs\Events\PipelineStepFailed;
  *   exactly as they are for user-land events.
  *
  * This helper does NOT gate CompensationFailed (that event is operational
- * alerting per NFR6 and fires unconditionally on compensation failure; see
+ * alerting and fires unconditionally on compensation failure; see
  * src/Events/CompensationFailed.php:23-29). Pipeline lifecycle events are
  * an opt-in observability hook; compensation failure is a must-report
  * operational signal.

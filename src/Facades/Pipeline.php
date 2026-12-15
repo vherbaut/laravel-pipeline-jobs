@@ -13,10 +13,16 @@ use Vherbaut\LaravelPipelineJobs\Testing\PipelineFake;
  *
  * @see JobPipeline
  *
- * @method static \Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder make(array<int, class-string> $jobs = [])
- * @method static \Vherbaut\LaravelPipelineJobs\PendingPipelineDispatch dispatch(array<int, class-string> $jobs = [])
- * @method static void listen(class-string $eventClass, array<int, class-string> $jobs, \Closure|null $send = null)
+ * @method static \Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\Testing\FakePipelineBuilder make(array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition|\Vherbaut\LaravelPipelineJobs\ParallelStepGroup|\Vherbaut\LaravelPipelineJobs\NestedPipeline|\Vherbaut\LaravelPipelineJobs\ConditionalBranch|\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition> $jobs = [])
+ * @method static \Vherbaut\LaravelPipelineJobs\PendingPipelineDispatch dispatch(array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition|\Vherbaut\LaravelPipelineJobs\ParallelStepGroup|\Vherbaut\LaravelPipelineJobs\NestedPipeline|\Vherbaut\LaravelPipelineJobs\ConditionalBranch|\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition> $jobs = [])
+ * @method static void listen(class-string $eventClass, array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition|\Vherbaut\LaravelPipelineJobs\ParallelStepGroup|\Vherbaut\LaravelPipelineJobs\NestedPipeline|\Vherbaut\LaravelPipelineJobs\ConditionalBranch|\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition> $jobs, \Closure|null $send = null)
+ * @method static \Vherbaut\LaravelPipelineJobs\ParallelStepGroup parallel(array<int, class-string|\Vherbaut\LaravelPipelineJobs\StepDefinition> $jobs)
+ * @method static \Vherbaut\LaravelPipelineJobs\NestedPipeline nest(\Vherbaut\LaravelPipelineJobs\PipelineBuilder|\Vherbaut\LaravelPipelineJobs\PipelineDefinition $pipeline, string|null $name = null)
+ * @method static \Vherbaut\LaravelPipelineJobs\ConditionalBranch branch(\Closure $selector, array $branches, string|null $name = null)
  * @method static \Vherbaut\LaravelPipelineJobs\Testing\PipelineFake recording()
+ * @method static bool isRecording()
+ * @method static array<int, \Vherbaut\LaravelPipelineJobs\Testing\RecordedPipeline> recordedPipelines()
+ * @method static void reset()
  * @method static void assertPipelineRan(\Closure|null $callback = null)
  * @method static void assertPipelineRanWith(array<int, string> $expectedJobs)
  * @method static void assertNoPipelinesRan()
@@ -33,6 +39,9 @@ use Vherbaut\LaravelPipelineJobs\Testing\PipelineFake;
  * @method static void assertCompensationRan(string $jobClass, int|null $pipelineIndex = null)
  * @method static void assertCompensationNotRan(string $jobClass, int|null $pipelineIndex = null)
  * @method static void assertCompensationExecutedInOrder(array $expectedJobs, int|null $pipelineIndex = null)
+ * @method static void assertParallelGroupExecuted(array<int, string> $expectedStepClasses, int|null $pipelineIndex = null)
+ * @method static void assertNestedPipelineExecuted(array<int, string> $expectedStepClasses, string|null $name = null, int|null $pipelineIndex = null)
+ * @method static void assertConditionalBranchExecuted(array<int, string> $expectedKeys, string|null $name = null, int|null $pipelineIndex = null)
  */
 class Pipeline extends Facade
 {

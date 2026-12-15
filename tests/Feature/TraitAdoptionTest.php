@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Bus;
 use Vherbaut\LaravelPipelineJobs\Enums\FailStrategy;
+use Vherbaut\LaravelPipelineJobs\Exceptions\StepExecutionFailed;
 use Vherbaut\LaravelPipelineJobs\Facades\Pipeline;
 use Vherbaut\LaravelPipelineJobs\PipelineBuilder;
 use Vherbaut\LaravelPipelineJobs\Tests\Fixtures\Contexts\SimpleContext;
@@ -22,7 +23,7 @@ beforeEach(function (): void {
     CompensateJobA::$observedName = null;
 });
 
-// --- AC #1 / #6: forward step sees mutations from earlier trait-using step ---
+// --- Forward step sees mutations from earlier trait-using step ---
 
 it('exposes mutated context to a later trait-using step via pipelineContext()', function (Closure $builderFactory): void {
     $context = new SimpleContext;
@@ -43,7 +44,7 @@ it('exposes mutated context to a later trait-using step via pipelineContext()', 
         ->step(ReadContextJob::class),
 ]);
 
-// --- AC #2 / FR42: standalone dispatch path remains unaffected ---
+// --- Standalone dispatch path remains unaffected ---
 
 it('does not dispatch a pipeline when a trait-using job is handed to Bus::dispatch', function (): void {
     Bus::fake();
@@ -69,7 +70,7 @@ it('reports hasPipelineContext() as false immediately after instantiation', func
         ->and($job->pipelineContext())->toBeNull();
 });
 
-// --- AC #6: trait-using job coexists with non-trait surface unchanged ---
+// --- Trait-using job coexists with non-trait surface unchanged ---
 
 it('lets a trait-using job run alongside a bare step in the same pipeline', function (): void {
     $context = new SimpleContext;
@@ -89,7 +90,7 @@ it('lets a trait-using job run alongside a bare step in the same pipeline', func
         ->and(ReadContextJob::$readName)->toBe('enriched');
 });
 
-// --- AC #7: Pipeline::fake()->recording() observes the trait injection ---
+// --- Pipeline::fake()->recording() observes the trait injection ---
 
 it('records context mutations from a trait-using step under Pipeline::fake()->recording()', function (): void {
     Pipeline::fake()->recording();
@@ -101,17 +102,18 @@ it('records context mutations from a trait-using step under Pipeline::fake()->re
     Pipeline::assertContextHas('name', 'enriched', pipelineIndex: 0);
 });
 
-// --- AC #9: compensation job using the trait sees prior mutations ---
+// --- Compensation job using the trait sees prior mutations ---
 
 it('compensation job sees forward-step mutations through pipelineContext()', function (): void {
     Pipeline::fake()->recording();
 
-    Pipeline::make()
+    expect(fn () => Pipeline::make()
         ->step(EnrichContextJob::class)->compensateWith(CompensateJobA::class)
         ->step(FailingJob::class)
         ->onFailure(FailStrategy::StopAndCompensate)
         ->send(new SimpleContext)
-        ->run();
+        ->run())
+        ->toThrow(StepExecutionFailed::class);
 
     Pipeline::assertCompensationWasTriggered();
     Pipeline::assertCompensationRan(CompensateJobA::class);

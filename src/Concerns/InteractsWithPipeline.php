@@ -38,16 +38,16 @@ use Vherbaut\LaravelPipelineJobs\Context\PipelineManifest;
  * `RecordingExecutor` inject the current `PipelineManifest` onto every job
  * they run via `property_exists($job, 'pipelineManifest')` followed by
  * `ReflectionProperty::setValue()`. Declaring the property on a trait
- * satisfies that check without any change to the executors (FR41).
+ * satisfies that check without any change to the executors.
  *
  * When a job is dispatched outside of a pipeline (for example
  * `Bus::dispatch(new MyJob)`), no executor touches the property, so it
  * stays at its `null` default and both accessors short-circuit to their
- * "not in a pipeline" values (FR42).
+ * "not in a pipeline" values.
  *
  * `pipelineContext()` returns the exact same `PipelineContext` instance
  * the manifest carries. Mutations made through the accessor are visible
- * to subsequent pipeline steps (FR43).
+ * to subsequent pipeline steps.
  */
 trait InteractsWithPipeline
 {
@@ -98,7 +98,7 @@ trait InteractsWithPipeline
      *
      * In queued execution the returned snapshot has `$exception === null` by
      * design: Throwables are intentionally excluded from serialized queue
-     * payloads (NFR19 / PipelineManifest::__serialize). The `failedStepClass`
+     * payloads (PipelineManifest::__serialize). The `failedStepClass`
      * and `failedStepIndex` fields survive serialization and remain readable.
      *
      * Parallel to `pipelineContext()`: both accessors short-circuit to the

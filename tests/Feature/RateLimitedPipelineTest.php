@@ -134,7 +134,7 @@ it('queued: rate-limit gates at dispatch time (under Bus::fake)', function (): v
 });
 
 // -----------------------------------------------------------------------------
-// Story 9.3 AC #15 — Zero-overhead: an unthrottled pipeline performs no
+// Zero-overhead: an unthrottled pipeline performs no
 // RateLimiter / Cache facade calls at all.
 // -----------------------------------------------------------------------------
 
