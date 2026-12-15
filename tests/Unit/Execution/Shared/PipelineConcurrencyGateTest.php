@@ -32,12 +32,12 @@ it('release performs no Cache calls when key is null', function (): void {
     Cache::shouldNotHaveReceived('decrement');
 });
 
-it('acquire seeds the counter and returns the namespaced cache key on admission', function (): void {
+it('acquire seeds the counter and returns a release handle on admission', function (): void {
     $policy = new ConcurrencyPolicy('tenant:42', 3);
 
     $key = PipelineConcurrencyGate::acquire($policy, null);
 
-    expect($key)->toBe('pipeline:concurrent:tenant:42')
+    expect($key)->toStartWith('pipeline:concurrent:tenant:42:held:')
         ->and(Cache::get('pipeline:concurrent:tenant:42'))->toBe(1);
 });
 
@@ -127,6 +127,25 @@ it('acquire resolves the closure key against the live PipelineContext', function
 
     $key = PipelineConcurrencyGate::acquire($policy, $context);
 
-    expect($key)->toBe('pipeline:concurrent:user:alice')
+    expect($key)->toStartWith('pipeline:concurrent:user:alice:held:')
         ->and(Cache::get('pipeline:concurrent:user:alice'))->toBe(1);
+});
+
+it('release frees one slot per admission even when called twice with the same handle', function (): void {
+    $policy = new ConcurrencyPolicy('tenant:42', 5);
+    $first = PipelineConcurrencyGate::acquire($policy, null);
+    PipelineConcurrencyGate::acquire($policy, null);
+
+    PipelineConcurrencyGate::release($first);
+    PipelineConcurrencyGate::release($first);
+
+    expect(Cache::get('pipeline:concurrent:tenant:42'))->toBe(1);
+});
+
+it('release never lets the counter go below zero for a handle queued by an earlier release', function (): void {
+    Cache::put('pipeline:concurrent:legacy', 0, 3600);
+
+    PipelineConcurrencyGate::release('pipeline:concurrent:legacy');
+
+    expect(Cache::get('pipeline:concurrent:legacy'))->toBe(0);
 });

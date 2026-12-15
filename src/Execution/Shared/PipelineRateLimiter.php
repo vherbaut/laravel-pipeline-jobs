@@ -46,8 +46,27 @@ final class PipelineRateLimiter
      */
     public static function gate(?RateLimitPolicy $policy, ?PipelineContext $context): void
     {
+        self::hit($policy, self::check($policy, $context));
+    }
+
+    /**
+     * Reject the admission attempt when the quota is exhausted, without consuming a token.
+     *
+     * Lets callers run the concurrency gate between the quota check and the
+     * token consumption, so a run rejected by maxConcurrent() does not burn
+     * a rate-limit token.
+     *
+     * @param RateLimitPolicy|null $policy The pipeline's rate-limit policy, or null when not configured.
+     * @param PipelineContext|null $context The resolved pipeline context at admission time, or null.
+     *
+     * @return string|null The resolved rate-limit key to pass to hit(), or null when no policy is configured.
+     *
+     * @throws PipelineThrottled When the rate-limit quota for the resolved key is exhausted.
+     */
+    public static function check(?RateLimitPolicy $policy, ?PipelineContext $context): ?string
+    {
         if ($policy === null) {
-            return;
+            return null;
         }
 
         $key = $policy->resolveKey($context);
@@ -56,6 +75,23 @@ final class PipelineRateLimiter
             $retryAfter = RateLimiter::availableIn($key);
 
             throw PipelineThrottled::forKey($key, $retryAfter, $policy->max, $policy->perSeconds);
+        }
+
+        return $key;
+    }
+
+    /**
+     * Consume one rate-limit token for an admitted run.
+     *
+     * @param RateLimitPolicy|null $policy The pipeline's rate-limit policy, or null when not configured.
+     * @param string|null $key The key returned by check(), or null when no policy is configured.
+     *
+     * @return void
+     */
+    public static function hit(?RateLimitPolicy $policy, ?string $key): void
+    {
+        if ($policy === null || $key === null) {
+            return;
         }
 
         RateLimiter::hit($key, $policy->perSeconds);

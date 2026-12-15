@@ -869,8 +869,9 @@ final class FakePipelineBuilder
         // Admission-control gates active in recording mode (mirrors
         // PipelineBuilder::run()). Rate-limit BEFORE concurrency so a quota
         // rejection does not consume a slot.
-        PipelineRateLimiter::gate($definition->rateLimitPolicy, $resolvedContext);
+        $rateLimitKey = PipelineRateLimiter::check($definition->rateLimitPolicy, $resolvedContext);
         $concurrencyKey = PipelineConcurrencyGate::acquire($definition->concurrencyPolicy, $resolvedContext);
+        PipelineRateLimiter::hit($definition->rateLimitPolicy, $rateLimitKey);
 
         // Setup-window guard (mirrors PipelineBuilder::run()):
         // release the slot if manifest construction or closure wrapping

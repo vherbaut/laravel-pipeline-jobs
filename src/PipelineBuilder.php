@@ -1285,8 +1285,9 @@ final class PipelineBuilder
 
         // Admission-control gates (rate-limit BEFORE concurrency so
         // a quota-exhausted attempt does not consume a concurrency slot).
-        PipelineRateLimiter::gate($definition->rateLimitPolicy, $resolvedContext);
+        $rateLimitKey = PipelineRateLimiter::check($definition->rateLimitPolicy, $resolvedContext);
         $concurrencyKey = PipelineConcurrencyGate::acquire($definition->concurrencyPolicy, $resolvedContext);
+        PipelineRateLimiter::hit($definition->rateLimitPolicy, $rateLimitKey);
 
         // Setup-window guard: release the slot if any of the
         // post-acquire wiring throws (SerializableClosure wrapping, manifest
@@ -1328,13 +1329,12 @@ final class PipelineBuilder
             try {
                 // AC #4: queued mode always returns null; return() is sync-only.
                 return (new QueuedExecutor)->execute($definition, $manifest);
-            } catch (ContextSerializationFailed $dispatchException) {
-                // Dispatch-time validation failure: no wrapper was enqueued, so
-                // release the slot inline (terminal wrappers never run to release
-                // it). Other throws from execute() under the sync driver
-                // originate from inline-executed wrappers
-                // that already released the slot via PipelineStepJob's terminal
-                // tails; do NOT re-release in those cases.
+            } catch (Throwable $dispatchException) {
+                // Dispatch failure (validation, serialization, queue
+                // connection): no wrapper ran to release the slot. Under the
+                // sync driver the throw may come from an inline wrapper that
+                // already released it; release() is idempotent per admission,
+                // so releasing again is a no-op.
                 PipelineConcurrencyGate::release($concurrencyKey);
 
                 throw $dispatchException;
@@ -1408,8 +1408,9 @@ final class PipelineBuilder
             }
 
             // Admission-control gates per listener-event-dispatch.
-            PipelineRateLimiter::gate($definition->rateLimitPolicy, $resolvedContext);
+            $rateLimitKey = PipelineRateLimiter::check($definition->rateLimitPolicy, $resolvedContext);
             $concurrencyKey = PipelineConcurrencyGate::acquire($definition->concurrencyPolicy, $resolvedContext);
+            PipelineRateLimiter::hit($definition->rateLimitPolicy, $rateLimitKey);
 
             // Setup-window guard (mirrors run()): release the slot
             // if manifest construction / callback-wiring throws.
@@ -1441,7 +1442,7 @@ final class PipelineBuilder
             if ($shouldBeQueued) {
                 try {
                     (new QueuedExecutor)->execute($definition, $manifest);
-                } catch (ContextSerializationFailed $dispatchException) {
+                } catch (Throwable $dispatchException) {
                     PipelineConcurrencyGate::release($concurrencyKey);
 
                     throw $dispatchException;

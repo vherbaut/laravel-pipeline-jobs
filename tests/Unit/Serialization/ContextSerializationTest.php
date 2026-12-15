@@ -119,3 +119,68 @@ it('passes validateSerializable for contexts with Eloquent model properties', fu
 
     expect(true)->toBeTrue();
 });
+
+it('throws ContextSerializationFailed for a closure nested in a non serializable value', function (Closure $build, string $property) {
+    expect(fn () => $build()->validateSerializable())
+        ->toThrow(ContextSerializationFailed::class, "Property \"{$property}\"");
+})->with([
+    'closure inside an array' => [function (): PipelineContext {
+        $context = new SimpleContext;
+        $context->tags = ['nested' => ['callback' => static fn (): int => 1]];
+
+        return $context;
+    }, 'tags'],
+    'closure inside a plain object' => [function (): PipelineContext {
+        $holder = new stdClass;
+        $holder->callback = static fn (): int => 1;
+
+        $context = new class extends PipelineContext
+        {
+            public ?object $holder = null;
+        };
+        $context->holder = $holder;
+
+        return $context;
+    }, 'holder'],
+    'closure in a private property' => [function (): PipelineContext {
+        return new class extends PipelineContext
+        {
+            private mixed $secret;
+
+            public function __construct()
+            {
+                $this->secret = static fn (): int => 1;
+            }
+        };
+    }, 'secret'],
+    'closure in a private property of a parent context' => [function (): PipelineContext {
+        return new class extends ContextWithPrivateState {};
+    }, 'state'],
+]);
+
+it('passes validateSerializable for nested arrays and plain objects that serialize', function () {
+    $holder = new stdClass;
+    $holder->items = ['a' => [1, 2]];
+
+    $context = new class extends PipelineContext
+    {
+        public array $data = ['nested' => ['x' => 1]];
+
+        public ?object $holder = null;
+    };
+    $context->holder = $holder;
+
+    $context->validateSerializable();
+
+    expect(true)->toBeTrue();
+});
+
+abstract class ContextWithPrivateState extends PipelineContext
+{
+    private mixed $state;
+
+    public function __construct()
+    {
+        $this->state = static fn (): int => 1;
+    }
+}

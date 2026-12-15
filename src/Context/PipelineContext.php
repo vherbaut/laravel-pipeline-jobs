@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Queue\SerializesModels;
 use ReflectionClass;
 use ReflectionProperty;
-use Serializable;
+use Throwable;
 use Vherbaut\LaravelPipelineJobs\Exceptions\ContextSerializationFailed;
 
 /**
@@ -27,35 +27,27 @@ class PipelineContext
     /**
      * Validate that all properties on this context are serializable.
      *
-     * Checks all public and protected properties on the concrete subclass.
-     * Scalars, arrays, Eloquent models, and objects implementing Serializable
-     * or __serialize are allowed. Closures, resources, and anonymous classes
-     * are rejected.
+     * Checks every non-static property declared by the context class and its
+     * parents, whatever its visibility. Closures, resources and anonymous
+     * classes get a dedicated message. Arrays and objects are then
+     * serialized one property at a time, so a closure or resource nested
+     * at any depth is reported with the name of the property holding it.
+     * Eloquent models are skipped because SerializesModels stores them as
+     * identifiers.
      *
      * @return void
      * @throws ContextSerializationFailed When a property holds a non-serializable value.
      */
     public function validateSerializable(): void
     {
-        $reflection = new ReflectionClass($this);
-        $properties = $reflection->getProperties(ReflectionProperty::IS_PUBLIC | ReflectionProperty::IS_PROTECTED);
-
-        foreach ($properties as $property) {
+        foreach (self::declaredProperties($this) as $property) {
             if (! $property->isInitialized($this)) {
                 continue;
             }
 
             $value = $property->getValue($this);
 
-            if ($value === null) {
-                continue;
-            }
-
-            if (is_scalar($value) || is_array($value)) {
-                continue;
-            }
-
-            if ($value instanceof Model) {
+            if ($value === null || is_scalar($value) || $value instanceof Model) {
                 continue;
             }
 
@@ -75,24 +67,46 @@ class PipelineContext
                 );
             }
 
-            if (is_object($value)) {
-                $valueReflection = new ReflectionClass($value);
+            if (is_object($value) && (new ReflectionClass($value))->isAnonymous()) {
+                throw ContextSerializationFailed::forProperty(
+                    static::class,
+                    $property->getName(),
+                    'Anonymous classes are not serializable',
+                );
+            }
 
-                if ($valueReflection->isAnonymous()) {
-                    throw ContextSerializationFailed::forProperty(
-                        static::class,
-                        $property->getName(),
-                        'Anonymous classes are not serializable',
-                    );
-                }
+            try {
+                serialize($value);
+            } catch (Throwable $exception) {
+                throw ContextSerializationFailed::forProperty(
+                    static::class,
+                    $property->getName(),
+                    $exception->getMessage(),
+                );
+            }
+        }
+    }
 
-                if ($value instanceof Serializable || method_exists($value, '__serialize')) {
+    /**
+     * List the non-static properties declared by a context class and its parents, private ones included.
+     *
+     * @param PipelineContext $context The context to inspect.
+     * @return array<int, ReflectionProperty>
+     */
+    private static function declaredProperties(PipelineContext $context): array
+    {
+        $properties = [];
+
+        for ($class = new ReflectionClass($context); $class !== false && $class->getName() !== self::class; $class = $class->getParentClass()) {
+            foreach ($class->getProperties() as $property) {
+                if ($property->isStatic() || $property->getDeclaringClass()->getName() !== $class->getName()) {
                     continue;
                 }
 
-                // Standard objects are serializable via PHP's native mechanism
-                continue;
+                $properties[] = $property;
             }
         }
+
+        return $properties;
     }
 }

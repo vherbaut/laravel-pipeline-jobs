@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vherbaut\LaravelPipelineJobs\Execution\Shared;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Vherbaut\LaravelPipelineJobs\ConcurrencyPolicy;
 use Vherbaut\LaravelPipelineJobs\Context\PipelineContext;
 use Vherbaut\LaravelPipelineJobs\Exceptions\PipelineConcurrencyLimitExceeded;
@@ -31,6 +32,19 @@ final class PipelineConcurrencyGate
     private const KEY_PREFIX = 'pipeline:concurrent:';
 
     /**
+     * Separator between the counter key and the admission token in a release handle.
+     */
+    private const HOLD_SEPARATOR = ':held:';
+
+    /**
+     * Lifetime (seconds) of the admission token that makes release() idempotent.
+     *
+     * Deliberately much longer than the counter's safety TTL so a run that
+     * outlives the counter still releases its slot exactly once.
+     */
+    private const HOLD_TTL = 604800;
+
+    /**
      * Acquire a concurrency slot for the resolved key.
      *
      * Behavior:
@@ -39,9 +53,14 @@ final class PipelineConcurrencyGate
      *   resolution, no key resolution, nothing to release later).
      * - Otherwise resolves the key, seeds the counter with Cache::add()
      *   (no-op when key already exists), atomically increments via
-     *   Cache::increment(), and either returns the namespaced cache key on
+     *   Cache::increment(), and either returns a release handle on
      *   admission OR decrements + throws PipelineConcurrencyLimitExceeded
      *   when the post-increment count exceeds the policy limit.
+     * - The release handle is the counter key followed by a unique
+     *   admission token, stored in the cache. release() only decrements
+     *   while that token exists, so one admission frees exactly one slot
+     *   even when a wrapper replayed by `queue:retry` reaches a terminal
+     *   exit a second time.
      *
      * The TTL on the seeded counter is max(3600, $limit * 60) seconds: a
      * safety net that reclaims the slot if a crashed worker never reaches
@@ -51,7 +70,7 @@ final class PipelineConcurrencyGate
      * @param ConcurrencyPolicy|null $policy The pipeline's concurrency policy, or null when not configured.
      * @param PipelineContext|null $context The resolved pipeline context at admission time, or null.
      *
-     * @return string|null The namespaced cache key on success (pass to release() at terminal exit), or null when no policy.
+     * @return string|null The release handle on success (pass to release() at terminal exit), or null when no policy.
      *
      * @throws PipelineConcurrencyLimitExceeded When the configured limit for the resolved key is reached.
      */
@@ -74,7 +93,11 @@ final class PipelineConcurrencyGate
             throw PipelineConcurrencyLimitExceeded::forKey($resolvedKey, $policy->limit);
         }
 
-        return $cacheKey;
+        $handle = $cacheKey.self::HOLD_SEPARATOR.Str::uuid()->toString();
+
+        Cache::put($handle, true, self::HOLD_TTL);
+
+        return $handle;
     }
 
     /**
@@ -84,13 +107,17 @@ final class PipelineConcurrencyGate
      *
      * - $key === null is a no-op (covers the zero-overhead fast path where
      *   acquire() returned null because no policy was configured).
-     * - Otherwise atomically decrements the counter via Cache::decrement().
-     *   If the underlying key has expired (TTL elapsed after a worker
-     *   crash), Cache::decrement() returns false on most stores; the
-     *   helper tolerates this silently because the slot has already been
-     *   reclaimed by the TTL.
+     * - A handle carrying an admission token decrements the counter only
+     *   when it pulls the token from the cache, so releasing the same
+     *   admission twice is a no-op.
+     * - A bare counter key (manifest queued by an earlier release, before
+     *   tokens existed) decrements unconditionally.
+     * - The counter never goes below zero. If the underlying key has
+     *   expired (TTL elapsed after a worker crash), Cache::decrement()
+     *   returns false on most stores; the helper tolerates this silently
+     *   because the slot has already been reclaimed by the TTL.
      *
-     * @param string|null $key The namespaced cache key returned by acquire(), or null.
+     * @param string|null $key The release handle returned by acquire(), or null.
      *
      * @return void
      */
@@ -100,7 +127,22 @@ final class PipelineConcurrencyGate
             return;
         }
 
-        Cache::decrement($key);
+        $separatorPosition = strrpos($key, self::HOLD_SEPARATOR);
+        $counterKey = $key;
+
+        if ($separatorPosition !== false) {
+            if (Cache::pull($key) !== true) {
+                return;
+            }
+
+            $counterKey = substr($key, 0, $separatorPosition);
+        }
+
+        $remaining = Cache::decrement($counterKey);
+
+        if (is_int($remaining) && $remaining < 0) {
+            Cache::increment($counterKey, -$remaining);
+        }
     }
 
     /**

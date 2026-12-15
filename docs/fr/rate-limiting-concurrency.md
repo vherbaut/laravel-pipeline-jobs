@@ -53,6 +53,8 @@ JobPipeline::make([
 
 Seules quatre instances du pipeline report peuvent tourner simultanément sur la même clé. La cinquième tentative lève `PipelineConcurrencyLimitExceeded`. À l'admission, le compteur est incrémenté. À la sortie terminale (succès, échec, ou fin de compensation), le slot est libéré.
 
+Chaque admission libère son slot exactement une fois, quel que soit le chemin qui termine l'exécution : sortie terminale, hook `onStepFailed` qui lève, étape suivante impossible à dispatcher. Un wrapper rejoué avec `queue:retry` après que son exécution a déjà libéré le slot ne le libère pas une seconde fois, et le compteur ne descend jamais sous zéro. Cette exécution rejouée n'est pas admise à nouveau : elle ne compte donc pas dans la limite.
+
 ### Driver de cache requis
 
 `maxConcurrent()` repose sur `Cache::increment()` atomique entre workers. Drivers qui garantissent l'atomicité :
@@ -100,7 +102,7 @@ JobPipeline::make([SendEmail::class])
     ->run();
 ```
 
-L'ordre d'évaluation est déterministe, **le rate limit passe en premier**. Une tentative rate limited lève `PipelineThrottled` sans consommer de slot de concurrence. Ce n'est que lorsque le rate limit passe que `maxConcurrent` incrémente le compteur.
+L'ordre d'évaluation est déterministe, **le rate limit passe en premier**. Une tentative rate limited lève `PipelineThrottled` sans consommer de slot de concurrence. Ce n'est que lorsque le rate limit passe que `maxConcurrent` incrémente le compteur. Le jeton de rate limit est consommé en dernier, une fois l'exécution admise par la concurrence : une tentative rejetée par `PipelineConcurrencyLimitExceeded` n'entame pas le quota.
 
 ## Dernier appel gagne
 

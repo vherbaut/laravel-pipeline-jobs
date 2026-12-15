@@ -48,7 +48,7 @@ La méthode `middleware()` et la propriété `$tries` d'une classe d'étape sont
 
 Tout ce qui voyage avec le pipeline doit être sérialisable.
 
-- **Propriétés du contexte.** Validées avant dispatch. Closures, ressources et classes anonymes déclenchent une exception `ContextSerializationFailed` immédiate.
+- **Propriétés du contexte.** Validées avant le premier dispatch, puis à nouveau avant le dispatch de chaque étape suivante. Toutes les propriétés sont vérifiées, privées et héritées comprises, ainsi que les valeurs imbriquées dans des tableaux ou des objets. Closures, ressources et classes anonymes déclenchent une exception `ContextSerializationFailed` qui nomme la propriété. Quand une étape laisse le contexte non sérialisable, l'exécution passe par le chemin d'échec : compensation sous `StopAndCompensate`, puis `onFailure`, `onComplete`, `PipelineCompleted`, libération du slot de concurrence, et `ContextSerializationFailed` dans `failed_jobs`. Les jobs de compensation transporteraient le même contexte et ne pourraient pas non plus être mis en queue : ils s'exécutent donc inline, dans le worker qui a détecté le problème.
 - **Closures de condition** (via `when()` / `unless()`). Encapsulées dans `SerializableClosure`. Les variables capturées via `use` doivent aussi être sérialisables.
 - **Closures de hooks et callbacks de cycle de vie.** Même contrainte. Voir [Hooks de cycle de vie](lifecycle-hooks.md#notes-sur-le-mode-en-file-dattente).
 

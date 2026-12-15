@@ -53,6 +53,8 @@ JobPipeline::make([
 
 Only four instances of the report pipeline may run simultaneously on the same key. The fifth attempt throws `PipelineConcurrencyLimitExceeded`. On admission, the counter is incremented. At terminal exit (success, failure, or compensation completion), the slot is released.
 
+Each admission releases its slot exactly once, whatever path ends the run: a terminal exit, an `onStepFailed` hook that throws, a next step that cannot be dispatched. A wrapper replayed with `queue:retry` after its run already released the slot does not release it again, and the counter never goes below zero. Such a replayed run is not admitted again, so it does not count against the limit.
+
 ### Cache driver requirement
 
 `maxConcurrent()` relies on `Cache::increment()` being atomic across workers. Drivers that guarantee atomicity:
@@ -100,7 +102,7 @@ JobPipeline::make([SendEmail::class])
     ->run();
 ```
 
-Evaluation order is deterministic: **rate limit runs first**. A quota exhausted attempt throws `PipelineThrottled` without consuming a concurrency slot. Only when the rate limit passes does `maxConcurrent` increment the counter.
+Evaluation order is deterministic: **rate limit runs first**. A quota exhausted attempt throws `PipelineThrottled` without consuming a concurrency slot. Only when the rate limit passes does `maxConcurrent` increment the counter. The rate limit token is consumed last, once the concurrency gate has admitted the run: an attempt rejected with `PipelineConcurrencyLimitExceeded` does not use up the quota.
 
 ## Last write wins
 
